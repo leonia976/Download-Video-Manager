@@ -97,7 +97,7 @@ pub async fn start_media_download(
     use_aria2c: bool,
     settings: DownloadSettings,
 ) -> Result<(), String> {
-	crate::push_log(&app, "INFO", "downloader", &format!("Download avviato: {}", url), true);
+	crate::push_log(&app, "INFO", "downloader", &format!("Download started: {}", url), true);
     let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let bin_dir = base.join("bin");
     let ytdlp = bin_dir.join("yt-dlp.exe");
