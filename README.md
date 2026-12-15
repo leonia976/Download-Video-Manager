@@ -1,4 +1,4 @@
-# DVM — Desktop Video Manager
+# DVM — Download Video Manager
 
 **DVM** is a modern, fast, and lightweight desktop application for extracting, searching, trimming, and downloading videos and media streams from hundreds of online platforms, built with **Tauri v2**, **Rust**, and **Svelte 5**.
 
