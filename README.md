@@ -74,9 +74,17 @@ DVM automatically manages external binaries and log files inside standard Window
 
 ### Installation & Development
 ```bash
-# Clone the repository (replace YOUR_USERNAME with your GitHub username)
+# Clone the repository
 git clone https://github.com/leonia976/Download-Video-Manager.git
-cd dvm
+cd Download-Video-Manager
+
+# Install frontend dependencies
+pnpm install
+
+# Run the application in development mode
+pnpm tauri dev
+```
+
 
 # Install frontend dependencies
 npm install
