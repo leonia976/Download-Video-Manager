@@ -102,7 +102,7 @@ npm run tauri build
 ---
 ## 📄 License
 
-Distributed under the MIT [LICENSE](https://github.com/leonia976/Download-Video-Manager/blob/main/LICENSE) for more information.
+Distributed under the MIT [LICENSE](https://opensource.org/license/mit) for more information.
 
 ## ⚠️ Disclaimer
 This software is intended for personal use only and should only be used to download content for which you hold the rights or have permission from the respective copyright holders and platform terms of service.
