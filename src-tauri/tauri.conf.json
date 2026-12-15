@@ -16,8 +16,7 @@
         "width": 950,
         "height": 680,
         "decorations": false,
-        "resizable": true,
-        "devtools": true
+        "resizable": true
       }
     ],
     "security": {
