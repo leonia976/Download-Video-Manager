@@ -3,7 +3,7 @@
   import { openUrl } from '@tauri-apps/plugin-opener';
   import {
     Download, User, PlaySquare, Check,
-    ChevronDown, ExternalLink, Play, Info
+    ChevronDown, ExternalLink, Play, Info, Languages
   } from '@lucide/svelte';
 
   export interface VideoFormatOption {
@@ -28,6 +28,9 @@
   let showDescription = $state(false);
   let loadedDescription = $state('');
   let isLoadingDesc = $state(false);
+  let translatedDescription = $state('');
+  let showTranslated = $state(false);
+  let isTranslating = $state(false);
 
   let {
     item,
@@ -100,6 +103,8 @@
     formatsLoaded = false;
     showDescription = false;
     loadedDescription = '';
+    translatedDescription = '';
+    showTranslated = false;
     availableFormats = item?.formats ?? [];
     selectedFormatId = pickPreferredFormat(availableFormats);
 
@@ -136,6 +141,35 @@
     }
   }
 
+  async function translateDescription() {
+    if (showTranslated) {
+      showTranslated = false;
+      return;
+    }
+    if (translatedDescription) {
+      showTranslated = true;
+      return;
+    }
+    const sourceText = (item.description || loadedDescription).trim();
+    if (!sourceText || isTranslating) return;
+
+    isTranslating = true;
+    try {
+      const url = `https://googleapis.com{encodeURIComponent(sourceText)}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (Array.isArray(data?.[0])) {
+        translatedDescription = data[0].map((chunk: any) => chunk[0] ?? '').join('');
+        showTranslated = true;
+      }
+    } catch {
+      translatedDescription = 'Errore durante la traduzione.';
+      showTranslated = true;
+    } finally {
+      isTranslating = false;
+    }
+  }
+
   async function openInBrowser() {
     if (item?.webpage_url) {
       await openUrl(item.webpage_url);
@@ -161,7 +195,7 @@
     title={item.description || loadedDescription || (ytEmbedId ? 'Click for video preview' : item.title)}
   >
     {#if item.thumbnail}
-      <img src={item.thumbnail} alt={item.title} loading="lazy" />
+      <img src={item.thumbnail} alt={item.title} loading="lazy" referrerpolicy="no-referrer" />
     {:else}
       <div class="thumb-placeholder">
         <PlaySquare size={24} color="#94a3b8" />
@@ -209,15 +243,15 @@
         <ChevronDown size={13} class="combo-arrow" />
       </div>
 
-   <button
-     type="button"
-     class="ext-btn"
-     class:active-info={showDescription}
-     onclick={toggleDescription}
-     title="Show / hide description"
-   >
-     <Info size={14} />
-   </button>
+      <button
+        type="button"
+        class="ext-btn"
+        class:active-info={showDescription}
+        onclick={toggleDescription}
+        title="Show / hide description"
+      >
+        <Info size={14} />
+      </button>
 
       <button class="ext-btn" onclick={openInBrowser} title="Open in browser">
         <ExternalLink size={14} />
@@ -229,17 +263,39 @@
       </button>
     </div>
 
- {#if showDescription}
-   <div class="desc-box">
-     {#if isLoadingDesc}
-       Loading description...
-     {:else}
-       {item.description || loadedDescription}
-     {/if}
-   </div>
- {/if}
+    {#if showDescription}
+      <div class="desc-box">
+        {#if isLoadingDesc}
+          Loading description...
+        {:else}
+          <div class="desc-toolbar">
+            <button
+              type="button"
+              class="translate-btn"
+              onclick={translateDescription}
+              disabled={isTranslating}
+            >
+              <Languages size={12} />
+              <span>
+                {#if isTranslating}
+                  Traduzione in corso...
+                {:else if showTranslated}
+                  Mostra originale
+                {:else}
+                  Traduci in Italiano
+                {/if}
+              </span>
+            </button>
+          </div>
+          <div class="desc-text">
+            {showTranslated ? translatedDescription : (item.description || loadedDescription)}
+          </div>
+        {/if}
+      </div>
+    {/if}
   </div>
 </div>
+
 
 
 <style>
