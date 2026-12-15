@@ -1,0 +1,427 @@
+<script lang="ts">
+  import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
+  import { Sparkles, Download, X } from '@lucide/svelte';
+
+  export interface BinaryTool {
+    id: string;
+    name: string;
+    role: string;
+    badge?: string;
+    version: string;
+    size: string;
+    status: 'missing' | 'checking' | 'downloading' | 'ready';
+    progress: number;
+    path: string;
+    enabled?: boolean;
+  }
+
+  let {
+    open = $bindable(true),
+    tools = $bindable<BinaryTool[]>([])
+  } = $props();
+
+  let phase = $state<'prompt' | 'installing'>('prompt');
+  let logs = $state<string[]>([]);
+
+  let pendingTools = $derived(tools.filter((t) => t.status !== 'ready'));
+  let isReinstall = $derived(pendingTools.length === 0);
+
+  let overallProgress = $derived.by(() => {
+    if (tools.length === 0) return 100;
+    const sum = tools.reduce((acc, t) => acc + t.progress, 0);
+    return Math.round(sum / tools.length);
+  });
+
+  let activeTool = $derived(
+    tools.find((t) => t.status === 'downloading') ?? tools[tools.length - 1]
+  );
+
+  async function startSetup() {
+    phase = 'installing';
+    logs = ['[Init] Connecting to the Rust backend...'];
+
+    if (isReinstall) {
+      tools = tools.map((t) => ({ ...t, status: 'missing', progress: 0 }));
+    }
+
+    const unlisten = await listen<{
+      id: string;
+      status: 'downloading' | 'extracting' | 'ready';
+      progress: number;
+      message: string;
+    }>('tool-progress', (event) => {
+      const { id, status, progress, message } = event.payload;
+      logs = [...logs.slice(-5), message];
+
+      tools = tools.map((t) =>
+        t.id === id
+          ? { ...t, status: status === 'extracting' ? 'downloading' : status, progress }
+          : t
+      );
+    });
+
+    try {
+      await invoke('install_all_tools', { force: isReinstall });
+
+      // Rilegge le versioni reali dopo l'installazione
+      const statuses = await invoke<
+        { id: string; installed: boolean; path: string; version: string }[]
+      >('check_all_tools');
+
+      tools = tools.map((t) => {
+        const found = statuses.find((s) => s.id === t.id);
+        return found
+          ? { ...t, path: found.path, version: found.version, status: 'ready', progress: 100 }
+          : t;
+      });
+
+      setTimeout(() => {
+        open = false;
+        phase = 'prompt';
+      }, 800);
+    } catch (err) {
+      logs = [...logs, `[Errore] ${err}`];
+    } finally {
+      unlisten();
+    }
+  }
+</script>
+
+{#if open}
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="backdrop" onclick={() => { if (phase === 'prompt') open = false; }}>
+    <div class="setup-card" onclick={(e) => e.stopPropagation()}>
+      {#if phase === 'prompt'}
+        <div class="card-header">
+          <div class="icon-badge"><Sparkles size={18} color="#059669" /></div>
+          <div style="flex: 1;">
+            <h3>YT-DLP Component Management</h3>
+            <p>Verify, download, or update the executables managed by the app.</p>
+          </div>
+          <button class="close-x" onclick={() => (open = false)} title="Chiudi">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div class="summary-bar">
+          <div>
+            <span class="meta-label">TOOL STATUS</span>
+            <strong>
+              {isReinstall
+                ? 'All 6 tracks are installed'
+                : `${pendingTools.length} binaries require local installation`}
+            </strong>
+          </div>
+          <div class="right-meta">
+            <span class="meta-label">PACKAGE DIMENSIONS</span>
+            <strong class="size-num">~198 MB</strong>
+          </div>
+        </div>
+
+        <div class="tools-grid">
+          {#each tools as tool}
+            <div class="tool-box">
+              <div>
+                <div class="tool-name">{tool.name}</div>
+                <div class="tool-sub">{tool.size} • {tool.version}</div>
+              </div>
+              <span class="dot" class:ready={tool.status === 'ready'}></span>
+            </div>
+          {/each}
+        </div>
+
+        <button class="install-btn" onclick={startSetup}>
+          <Download size={16} />
+          <span>
+            {isReinstall
+              ? 'Force reinstall / Update all'
+              : 'Download and install components'}
+          </span>
+        </button>
+
+      {:else}
+        <div class="card-header">
+          <div class="icon-badge"><Sparkles size={18} color="#059669" /></div>
+          <div>
+            <h3>Tool Configuration</h3>
+            <p>Installing local binary package...</p>
+          </div>
+        </div>
+
+        <div class="overall-box">
+          <div class="overall-top">
+            <div>
+              <span class="meta-label">OVERALL PROGRESS</span>
+              <div class="active-line">
+                {activeTool?.name} • Downloading...
+              </div>
+            </div>
+            <div class="big-pct">{overallProgress}%</div>
+          </div>
+
+          <div class="progress-track">
+            <div class="progress-fill" style="width: {overallProgress}%"></div>
+          </div>
+
+          <div class="stage-grid">
+            <div>
+              <span class="meta-label">ACTIVE INSTRUMENT</span>
+              <div class="stage-val">{activeTool?.name}</div>
+            </div>
+            <div>
+              <span class="meta-label">STATE</span>
+              <div class="stage-val">Downloading and extracting...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="run-list">
+          <span class="meta-label">TOOLS IN THIS SESSION</span>
+          {#each tools as tool}
+            <div class="run-row">
+              <div class="run-info">
+                <span>{tool.name}</span>
+                <span class="pct-txt">{tool.progress}%</span>
+              </div>
+              <div class="mini-track">
+                <div class="mini-fill" style="width: {tool.progress}%"></div>
+              </div>
+            </div>
+          {/each}
+        </div>
+
+        <div class="mini-console">
+          {#each logs as line}
+            <div>{line}</div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  </div>
+{/if}
+<style>
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.35);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 300;
+  }
+  .setup-card,
+  .setup-card * {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .setup-card {
+    width: 480px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.16);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .card-header {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .close-x {
+    background: none;
+    border: none;
+    color: #94a3b8;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 6px;
+    display: flex;
+  }
+  .close-x:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+  }
+  .icon-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #d1fae5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .card-header h3 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #0f172a;
+  }
+  .card-header p {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 2px;
+  }
+  .summary-bar {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .meta-label {
+    display: block;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: #94a3b8;
+    margin-bottom: 2px;
+  }
+  .summary-bar strong {
+    font-size: 13px;
+    color: #1e293b;
+  }
+  .right-meta { text-align: right; }
+  .size-num { font-size: 16px !important; }
+
+  .tools-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .tool-box {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .tool-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1e293b;
+  }
+  .tool-sub {
+    font-size: 11px;
+    color: #64748b;
+    margin-top: 2px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #f59e0b;
+  }
+  .dot.ready { background: #10b981; }
+
+  .install-btn {
+    width: 100%;
+    height: 40px;
+    border: none;
+    border-radius: 10px;
+    background: #0f766e;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .install-btn:hover { background: #0d9488; }
+
+  .overall-box, .run-list {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .overall-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .active-line {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0f172a;
+  }
+  .big-pct {
+    font-size: 22px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .progress-track {
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: #0f766e;
+    transition: width 0.2s ease;
+  }
+  .stage-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding-top: 4px;
+  }
+  .stage-val {
+    font-size: 12px;
+    color: #334155;
+    font-weight: 500;
+  }
+  .run-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .run-info {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #334155;
+  }
+  .pct-txt { color: #64748b; font-variant-numeric: tabular-nums; }
+  .mini-track {
+    height: 4px;
+    background: #f1f5f9;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .mini-fill {
+    height: 100%;
+    background: #0f766e;
+    transition: width 0.2s ease;
+  }
+  .mini-console {
+    background: #ffffff;
+    color: #18191c;
+    border: 1px solid #e2e8f0;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    line-height: 1.45;
+    user-select: text;
+    cursor: text;
+  }
+
+</style>

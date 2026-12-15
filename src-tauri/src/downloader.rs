@@ -1,0 +1,587 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::{LazyLock, Mutex};
+use tauri::{AppHandle, Emitter, Manager};
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+static ACTIVE_TASKS: LazyLock<Mutex<HashMap<String, u32>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+static TASK_ACTIONS: LazyLock<Mutex<HashMap<String, String>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn default_audio_lang() -> String {
+    "it_en".into()
+}
+
+#[derive(Deserialize, Clone)]
+pub struct DownloadSettings {
+    pub video: bool,
+    pub audio: bool,
+    pub ffmpeg_merge: bool,
+    pub embed_chapters: bool,
+    pub sponsor_block: bool,
+    pub embed_subs: bool,
+    pub auto_subs: bool,
+    pub embed_thumbnail: bool,
+    pub embed_metadata: bool,
+    pub write_info_json: bool,
+	 pub sub_langs: Option<Vec<String>>,
+    pub file_conflict: String,
+    pub output_template: String,
+    pub container: String,
+    #[serde(default = "default_audio_lang")]
+    pub audio_lang: String,
+	pub speed_limit: Option<String>,
+	pub clip_start: Option<String>,
+pub clip_end: Option<String>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct DownloadProgressPayload {
+    pub task_id: String,
+    pub status: String,
+    pub progress: f64,
+    pub speed: String,
+    pub eta: String,
+    pub size_str: String,
+    pub file_path: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct HistoryEntry {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+    pub thumbnail: String,
+    pub format_id: String,
+    pub format_label: String,
+    pub size_str: String,
+    pub file_path: String,
+    pub downloaded_at: String,
+}
+
+fn resolve_real_path(raw: &str) -> String {
+    let p = std::path::Path::new(raw);
+    if p.exists() {
+        return raw.to_string();
+    }
+    if let (Some(parent), Some(target_name)) = (p.parent(), p.file_name().and_then(|n| n.to_str())) {
+        if let Ok(entries) = std::fs::read_dir(parent) {
+            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+            let prefix: String = target_name.chars().take_while(|&c| c != '\u{FFFD}').collect();
+            for entry in entries.flatten() {
+                let path_buf = entry.path();
+                if let Some(name) = path_buf.file_name().and_then(|n| n.to_str()) {
+                    if !prefix.is_empty() && name.starts_with(&prefix) && name.ends_with(ext) {
+                        return path_buf.to_string_lossy().to_string();
+                    }
+                }
+            }
+        }
+    }
+    raw.to_string()
+}
+#[tauri::command]
+pub async fn start_media_download(
+    app: AppHandle,
+    task_id: String,
+    url: String,
+    format_id: String,
+    output_dir: String,
+    use_aria2c: bool,
+    settings: DownloadSettings,
+) -> Result<(), String> {
+	crate::push_log(&app, "INFO", "downloader", &format!("Download avviato: {}", url), true);
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let bin_dir = base.join("bin");
+    let ytdlp = bin_dir.join("yt-dlp.exe");
+    if !ytdlp.exists() {
+        return Err("yt-dlp.exe not found. Install it from the Tools tab..".into());
+    }
+
+    let aria2c_exists = bin_dir.join("aria2c.exe").exists();
+    let tid = task_id.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        {
+            let mut actions = TASK_ACTIONS.lock().unwrap();
+            actions.remove(&tid);
+        }
+
+        let current_path = std::env::var("PATH").unwrap_or_default();
+        let new_path = format!("{};{}", bin_dir.to_string_lossy(), current_path);
+
+        let mut use_multistreams = false;
+        let effective_format = if !settings.video && settings.audio {
+            match settings.audio_lang.as_str() {
+                "original" => "bestaudio/best".to_string(),
+                custom if custom != "it_en" && !custom.is_empty() => {
+                    format!("bestaudio[language={}]/bestaudio/best", custom)
+                }
+                _ => "bestaudio[language=it]/bestaudio[language=en]/bestaudio/best".to_string(),
+            }
+        } else {
+            let h_filter = if format_id.contains("2160") {
+                "[height<=2160]"
+            } else if format_id.contains("1440") {
+                "[height<=1440]"
+            } else if format_id.contains("1080") {
+                "[height<=1080]"
+            } else if format_id.contains("720") {
+                "[height<=720]"
+            } else if format_id.contains("480") {
+                "[height<=480]"
+            } else if format_id.contains("360") {
+                "[height<=360]"
+            } else if format_id.contains("240") {
+                "[height<=240]"
+            } else if format_id.contains("144") {
+                "[height<=144]"
+            } else {
+                ""
+            };
+
+            match settings.audio_lang.as_str() {
+                "original" => format!(
+                    "bestvideo{0}[protocol!=m3u8_native]+bestaudio/bestvideo{0}+bestaudio/best{0}/best",
+                    h_filter
+                ),
+                "all" => {
+                    use_multistreams = true;
+                    format!(
+                        "bestvideo{0}[protocol!=m3u8_native]+mergeall[vcodec=none]/bestvideo{0}+bestaudio/best",
+                        h_filter
+                    )
+                }
+                custom if custom != "it_en" && !custom.is_empty() => {
+                    format!(
+                        "bestvideo{0}[protocol!=m3u8_native]+bestaudio[language={1}]/bestvideo{0}+bestaudio/best{0}/best",
+                        h_filter, custom
+                    )
+                }
+                _ => format!(
+                    "bestvideo{0}[protocol!=m3u8_native]+bestaudio[language=it]/bestvideo{0}[protocol!=m3u8_native]+bestaudio[language=en]/bestvideo{0}[protocol!=m3u8_native]+bestaudio/best{0}/best",
+                    h_filter
+                ),
+            }
+        };
+
+        let tmpl = if settings.output_template.trim().is_empty() {
+            "%(title)s.%(ext)s".to_string()
+        } else {
+            settings.output_template.trim().to_string()
+        };
+        let output_template = PathBuf::from(&output_dir)
+            .join(tmpl)
+            .to_string_lossy()
+            .to_string();
+
+        let mut args = vec![
+            "--encoding".to_string(),
+            "utf-8".to_string(),
+            "--restrict-filenames".to_string(), 
+            "--newline".to_string(),
+            "--progress".to_string(),
+            "--progress-template".to_string(),
+            "download:PROG:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress._total_bytes_str,progress._total_bytes_estimate_str,progress._downloaded_bytes_str)s".to_string(),
+            "--no-warnings".to_string(),
+            "--no-playlist".to_string(),
+            "-f".to_string(),
+            effective_format,
+            "--ffmpeg-location".to_string(),
+            bin_dir.to_string_lossy().to_string(),
+            "--print".to_string(),
+            "after_move:FINAL_PATH:%(filepath)s".to_string(),
+            "-o".to_string(),
+            output_template,
+        ];
+
+        if let Some(ref limit) = settings.speed_limit {
+            if !limit.is_empty() && limit != "0" {
+                args.push("--limit-rate".to_string());
+                args.push(limit.clone());
+            }
+        }
+
+        let deno_path = bin_dir.join("deno.exe");
+        if deno_path.exists() {
+            args.push("--js-runtimes".to_string());
+            args.push(format!("deno:{}", deno_path.to_string_lossy()));
+        }
+        args.push("--extractor-args".to_string());
+        args.push("youtube:player_client=default,-tv,web_safari,web_embedded".to_string());
+        if use_multistreams {
+            args.push("--audio-multistreams".to_string());
+        }
+
+        if !settings.video && settings.audio {
+            args.push("-x".to_string());
+            if settings.container == "mp3" || settings.container == "m4a" {
+                args.push("--audio-format".to_string());
+                args.push(settings.container.clone());
+            }
+        } else if settings.ffmpeg_merge && !settings.container.is_empty() {
+            args.push("--merge-output-format".to_string());
+            args.push(settings.container.clone());
+        }
+
+        match settings.file_conflict.as_str() {
+            "overwrite" => args.push("--force-overwrites".to_string()),
+            _ => args.push("--no-overwrites".to_string()),
+        }
+
+        if settings.embed_chapters {
+            args.push("--embed-chapters".to_string());
+        }
+        if settings.sponsor_block {
+            args.push("--sponsorblock-remove".to_string());
+            args.push("all".to_string());
+        }
+        if settings.embed_subs {
+            let langs = settings
+                .sub_langs
+                .as_ref()
+                .filter(|v| !v.is_empty())
+                .map(|v| v.join(","))
+                .unwrap_or_else(|| "it,en".to_string());
+
+            args.push("--embed-subs".to_string());
+            args.push("--sub-langs".to_string());
+            args.push(langs);
+        }
+        if settings.auto_subs {
+            args.push("--write-auto-subs".to_string());
+        }
+        if settings.embed_thumbnail {
+            args.push("--embed-thumbnail".to_string());
+        }
+        if settings.embed_metadata {
+            args.push("--embed-metadata".to_string());
+        }
+        if settings.write_info_json {
+            args.push("--write-info-json".to_string());
+        }
+
+        let start = settings.clip_start.as_deref().unwrap_or("").trim();
+        let end = settings.clip_end.as_deref().unwrap_or("").trim();
+        if !start.is_empty() || !end.is_empty() {
+            let s = if start.is_empty() { "00:00" } else { start };
+            let e = if end.is_empty() { "inf" } else { end };
+            args.push("--download-sections".to_string());
+            args.push(format!("*{}-{}", s, e));
+            args.push("--force-keyframes-at-cuts".to_string());
+        }
+
+        if use_aria2c && aria2c_exists {
+            args.push("--downloader".to_string());
+            args.push("aria2c".to_string());
+            args.push("--downloader-args".to_string());
+            args.push("aria2c:-x 16 -s 16 -k 1M".to_string());
+        }
+
+        args.push(url.clone());
+
+        let mut cmd = Command::new(&ytdlp);
+        cmd.env("PATH", new_path);
+        cmd.env("PYTHONUTF8", "1");
+        cmd.env("PYTHONIOENCODING", "utf-8");
+        cmd.env("PYTHONUNBUFFERED", "1");
+        cmd.stdin(Stdio::null());
+        cmd.stdout(Stdio::piped());
+        cmd.stderr(Stdio::piped());
+        cmd.args(&args);
+
+        #[cfg(windows)]
+        cmd.creation_flags(0x08000000);
+
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = app.emit(
+                    "download-progress",
+                    DownloadProgressPayload {
+                        task_id: tid,
+                        status: "error".into(),
+                        progress: 0.0,
+                        speed: "".into(),
+                        eta: "".into(),
+                        size_str: "".into(),
+                        file_path: None,
+                        error: Some(format!("yt-dlp startup error: {}", e)),
+                    },
+                );
+                return;
+            }
+        };
+
+        {
+            let mut map = ACTIVE_TASKS.lock().unwrap();
+            map.insert(tid.clone(), child.id());
+        }
+
+        let stdout = child.stdout.take().unwrap();
+        let stderr = child.stderr.take().unwrap();
+
+        let app_err = app.clone();
+        let tid_err = tid.clone();
+        let stderr_handle = std::thread::spawn(move || {
+            let mut err_reader = BufReader::new(stderr);
+            let mut err_line = String::new();
+            let mut last_err = String::new();
+            while let Ok(n) = err_reader.read_line(&mut err_line) {
+                if n == 0 {
+                    break;
+                }
+                let trimmed = err_line.trim();
+                if !trimmed.is_empty() {
+                    if trimmed.contains("ERROR:") || trimmed.starts_with("ERROR") {
+                        last_err = trimmed.to_string();
+                    } else {
+                        let mut dummy = None;
+                        parse_line(trimmed, &app_err, &tid_err, &mut dummy);
+                    }
+                }
+                err_line.clear();
+            }
+            last_err
+        });
+
+        let mut reader = BufReader::new(stdout);
+        let mut line = String::new();
+        let mut final_file: Option<String> = None;
+
+        while let Ok(n) = reader.read_line(&mut line) {
+            if n == 0 {
+                break;
+            }
+            parse_line(&line, &app, &tid, &mut final_file);
+            line.clear();
+        }
+        let status = child.wait();
+        let last_stderr = stderr_handle.join().unwrap_or_default();
+
+        {
+            let mut map = ACTIVE_TASKS.lock().unwrap();
+            map.remove(&tid);
+        }
+
+        let user_action = {
+            let mut actions = TASK_ACTIONS.lock().unwrap();
+            actions.remove(&tid)
+        };
+  
+        if let Some(act) = user_action {
+            if act == "pause" {
+                let _ = app.emit(
+                    "download-progress",
+                    DownloadProgressPayload {
+                        task_id: tid,
+                        status: "paused".into(),
+                        progress: -1.0,
+                        speed: "On a break".into(),
+                        eta: "--:--".into(),
+                        size_str: "".into(),
+                        file_path: None,
+                        error: None,
+                    },
+                );
+            }
+            return;
+        }
+
+        match status {
+            Ok(s) if s.success() => {
+                let _ = app.emit(
+                    "download-progress",
+                    DownloadProgressPayload {
+                        task_id: tid,
+                        status: "completed".into(),
+                        progress: 100.0,
+                        speed: "".into(),
+                        eta: "00:00".into(),
+                        size_str: "".into(),
+                        file_path: final_file,
+                        error: None,
+                    },
+                );
+            }
+            _ => {
+                let err_msg = if last_stderr.is_empty() {
+                    "Download interrupted or format unavailable".into()
+                } else {
+                    last_stderr
+                };
+                let _ = app.emit(
+                    "download-progress",
+                    DownloadProgressPayload {
+                        task_id: tid,
+                        status: "error".into(),
+                        progress: 0.0,
+                        speed: "".into(),
+                        eta: "".into(),
+                        size_str: "".into(),
+                        file_path: None,
+                        error: Some(err_msg),
+                    },
+                );
+            }
+        }
+    });
+
+    Ok(())
+}
+
+fn parse_line(line: &str, app: &AppHandle, tid: &str, final_file: &mut Option<String>) {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+
+    if let Some(path) = trimmed.strip_prefix("FINAL_PATH:") {
+        *final_file = Some(resolve_real_path(path.trim()));
+        return;
+    }
+
+    if let Some(rest) = trimmed.strip_prefix("PROG:") {
+        let parts: Vec<&str> = rest.split('|').collect();
+        let pct_str = parts.first().unwrap_or(&"0").replace('%', "").trim().to_string();
+        let progress = pct_str.parse::<f64>().unwrap_or(0.0);
+
+        let raw_speed = parts.get(1).unwrap_or(&"").trim();
+        let speed = if raw_speed == "N/A" || raw_speed == "Unknown" {
+            "".to_string()
+        } else {
+            raw_speed.to_string()
+        };
+
+        let raw_eta = parts.get(2).unwrap_or(&"").trim();
+        let eta = if raw_eta == "N/A" || raw_eta == "Unknown" {
+            "--:--".to_string()
+        } else {
+            raw_eta.to_string()
+        };
+
+        let raw_size = parts.get(3).unwrap_or(&"").trim();
+        let size_str = if raw_size == "N/A" || raw_size == "Unknown" {
+            "".to_string()
+        } else {
+            raw_size.to_string()
+        };
+
+        let _ = app.emit(
+            "download-progress",
+            DownloadProgressPayload {
+                task_id: tid.to_string(),
+                status: "downloading".into(),
+                progress,
+                speed,
+                eta,
+                size_str,
+                file_path: None,
+                error: None,
+            },
+        );
+        return;
+    }
+
+    if trimmed.starts_with("[Merger]") || trimmed.starts_with("[ExtractAudio]") {
+        let _ = app.emit(
+            "download-progress",
+            DownloadProgressPayload {
+                task_id: tid.to_string(),
+                status: "merging".into(),
+                progress: 99.0,
+                speed: "FFmpeg processing...".into(),
+                eta: "00:01".into(),
+                size_str: "".into(),
+                file_path: None,
+                error: None,
+            },
+        );
+    }
+}
+#[tauri::command]
+pub fn pause_or_cancel_download(task_id: String, action: String) -> Result<(), String> {
+    {
+        let mut actions = TASK_ACTIONS.lock().unwrap();
+        actions.insert(task_id.clone(), action);
+    }
+
+    let pid_opt = {
+        let map = ACTIVE_TASKS.lock().unwrap();
+        map.get(&task_id).copied()
+    };
+
+    if let Some(pid) = pid_opt {
+        #[cfg(windows)]
+        {
+            let mut kill_cmd = Command::new("taskkill");
+            kill_cmd.args(["/F", "/T", "/PID", &pid.to_string()]);
+            kill_cmd.creation_flags(0x08000000);
+            let _ = kill_cmd.output();
+        }
+    }
+    Ok(())
+}
+
+pub fn kill_all_active_downloads() {
+    let pids: Vec<u32> = {
+        let mut map = ACTIVE_TASKS.lock().unwrap();
+        let list = map.values().copied().collect();
+        map.clear();
+        list
+    };
+
+    #[cfg(windows)]
+    for pid in pids {
+        let mut kill_cmd = Command::new("taskkill");
+        kill_cmd.args(["/F", "/T", "/PID", &pid.to_string()]);
+        kill_cmd.creation_flags(0x08000000);
+        let _ = kill_cmd.output();
+    }
+}
+
+#[tauri::command]
+pub fn save_download_history(app: AppHandle, entries: Vec<HistoryEntry>) -> Result<(), String> {
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+    let history_file = base.join("history.json");
+    let json = serde_json::to_string_pretty(&entries).map_err(|e| e.to_string())?;
+    std::fs::write(history_file, json).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn load_download_history(app: AppHandle) -> Result<Vec<HistoryEntry>, String> {
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let history_file = base.join("history.json");
+    if !history_file.exists() {
+        return Ok(Vec::new());
+    }
+    let content = std::fs::read_to_string(&history_file).map_err(|e| e.to_string())?;
+    let mut entries: Vec<HistoryEntry> = serde_json::from_str(&content).unwrap_or_default();
+
+    let mut changed = false;
+    for entry in &mut entries {
+        if entry.file_path.contains('\u{FFFD}') {
+            let fixed = resolve_real_path(&entry.file_path);
+            if fixed != entry.file_path {
+                entry.file_path = fixed;
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        if let Ok(json) = serde_json::to_string_pretty(&entries) {
+            let _ = std::fs::write(&history_file, json);
+        }
+    }
+
+    Ok(entries)
+}

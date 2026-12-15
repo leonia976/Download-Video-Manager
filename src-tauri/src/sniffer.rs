@@ -1,0 +1,276 @@
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+#[derive(Serialize, Clone)]
+pub struct StreamVariant {
+    pub label: String, // es. "1080p", "720p", "Auto"
+    pub url: String,
+}
+
+#[derive(Serialize, Clone)]
+pub struct SniffedStreamPayload {
+    pub url: String,
+    pub stream_type: String,
+    pub referer: String,
+    pub title: String,
+    pub is_master: bool,
+    pub variants: Vec<StreamVariant>,
+}
+
+/// Scarica il manifest HLS ed estrae le risoluzioni (#EXT-X-STREAM-INF)
+async fn inspect_hls(url: &str, referer: &str) -> Option<(bool, Vec<StreamVariant>)> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(6))
+        .build()
+        .ok()?;
+
+    let mut req = client
+        .get(url)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+    if !referer.is_empty() {
+        req = req.header("Referer", referer);
+    }
+
+    let body = req.send().await.ok()?.text().await.ok()?;
+    if !body.contains("#EXTM3U") {
+        return None; // Non è un vero m3u8
+    }
+
+    let base_url = tauri::Url::parse(url).ok()?;
+    let mut variants = Vec::new();
+    let lines: Vec<&str> = body.lines().map(|l| l.trim()).collect();
+
+    for i in 0..lines.len() {
+        if lines[i].starts_with("#EXT-X-STREAM-INF:") {
+            let info = lines[i];
+            let mut label = "Stream".to_string();
+
+            if let Some(res_part) = info.split("RESOLUTION=").nth(1) {
+                let res = res_part.split(',').next().unwrap_or("");
+                if let Some(height) = res.split('x').nth(1) {
+                    label = format!("{}p", height);
+                }
+            } else if let Some(bw_part) = info.split("BANDWIDTH=").nth(1) {
+                let bw: u64 = bw_part.split(',').next().unwrap_or("0").parse().unwrap_or(0);
+                if bw > 0 {
+                    label = format!("{} kbps", bw / 1000);
+                }
+            }
+
+            // L'URL della variante è nella riga successiva non vuota e non commentata
+            if let Some(next_uri) = lines.iter().skip(i + 1).find(|l| !l.is_empty() && !l.starts_with('#')) {
+                if let Ok(resolved) = base_url.join(next_uri) {
+                    variants.push(StreamVariant {
+                        label,
+                        url: resolved.to_string(),
+                    });
+                }
+            }
+        }
+    }
+
+    if !variants.is_empty() {
+        // Ordina dalla risoluzione più alta alla più bassa (es. 1080p -> 720p -> 480p)
+        variants.sort_by(|a, b| {
+            let num_a: u32 = a.label.trim_end_matches('p').parse().unwrap_or(0);
+            let num_b: u32 = b.label.trim_end_matches('p').parse().unwrap_or(0);
+            num_b.cmp(&num_a)
+        });
+        variants.dedup_by(|a, b| a.url == b.url);
+        return Some((true, variants));
+    }
+
+    // Se contiene #EXTINF è una singola sub-playlist già risoluta
+    if body.contains("#EXTINF:") {
+        return Some((false, vec![]));
+    }
+
+    None
+}
+#[tauri::command]
+pub fn report_sniffed_stream(
+    _app: AppHandle,
+    _url: String,
+    _stream_type: String,
+    _referer: String,
+    _title: String,
+) {
+}
+#[tauri::command]
+pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(), String> {
+    if let Some(existing) = app.get_webview_window("sniffer-win") {
+        let _ = existing.close();
+    }
+
+    let parsed = tauri::Url::parse(&target_url)
+        .map_err(|_| "Invalid URL. Please enter a complete address. (ex. https://...)".to_string())?;
+
+    let init_script = r#"
+(function() {
+  if (window.__dvmSnifferInstalled) return;
+  window.__dvmSnifferInstalled = true;
+
+  const seen = new Set();
+  const queue = [];
+  let origTitle = document.title || 'Stream Web';
+
+  function classify(u) {
+    if (!u || typeof u !== 'string') return null;
+    const low = u.toLowerCase();
+    if (low.startsWith('blob:') || low.startsWith('data:')) return null;
+
+    // Scarta segmenti, sottotitoli, pubblicità e anteprime
+    const ignore = ['.ts', '.m4s', '.vtt', '.srt', '.jpg', '.png', 'analytics', 'doubleclick', 'ads', 'vast', 'preview', 'thumb', 'ping'];
+    if (ignore.some(k => low.includes(k))) return null;
+
+    if (low.includes('.m3u8')) return 'HLS';
+    if (low.includes('.mpd')) return 'DASH';
+    if (low.includes('.mp4') && !low.includes('.mp4.js')) return 'MP4';
+    if (low.includes('.webm')) return 'WebM';
+    return null;
+  }
+
+  function enqueue(rawUrl) {
+    try {
+      const absUrl = new URL(rawUrl, window.location.href).href;
+      if (seen.has(absUrl)) return;
+      const kind = classify(absUrl);
+      if (!kind) return;
+      seen.add(absUrl);
+
+      let pageTitle = origTitle;
+      try {
+        const t = (window.top && window.top.document.title) || document.title;
+        if (t && !t.startsWith('DVM_SNIFF:')) pageTitle = t;
+      } catch {}
+
+      queue.push(JSON.stringify({ u: absUrl, k: kind, r: window.location.href, t: pageTitle }));
+    } catch {}
+  }
+
+  setInterval(() => {
+    if (queue.length > 0) {
+      const next = queue.shift();
+      try {
+        if (window.top && window.top.document) {
+          window.top.document.title = 'DVM_SNIFF:' + next;
+        } else {
+          document.title = 'DVM_SNIFF:' + next;
+        }
+      } catch {
+        document.title = 'DVM_SNIFF:' + next;
+      }
+    }
+  }, 180);
+
+  const origFetch = window.fetch;
+  window.fetch = function(...args) {
+    try {
+      const req = args[0];
+      const u = typeof req === 'string' ? req : (req && req.url);
+      if (u) enqueue(u);
+    } catch {}
+    return origFetch.apply(this, args);
+  };
+
+  const origOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function(method, url) {
+    try { if (url) enqueue(url); } catch {}
+    return origOpen.apply(this, arguments);
+  };
+
+  try {
+    const obs = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (entry && entry.name) enqueue(entry.name);
+      }
+    });
+    obs.observe({ entryTypes: ['resource'] });
+  } catch {}
+
+  function scan() {
+    document.querySelectorAll('video').forEach(v => {
+      try {
+        v.muted = true;
+        if (v.paused) v.play().catch(() => {});
+        if (v.src) enqueue(v.src);
+        if (v.currentSrc) enqueue(v.currentSrc);
+      } catch {}
+    });
+    document.querySelectorAll('source').forEach(s => {
+      if (s.src) enqueue(s.src);
+    });
+  }
+
+  setInterval(scan, 1000);
+})();
+"#;
+
+    let app_title = app.clone();
+    WebviewWindowBuilder::new(&app, "sniffer-win", WebviewUrl::External(parsed))
+        .title("Sniffer Background")
+        .inner_size(1280.0, 800.0)
+        .visible(false)
+        .initialization_script_for_all_frames(init_script)
+        .on_document_title_changed(move |_win, new_title| {
+            if let Some(json_str) = new_title.strip_prefix("DVM_SNIFF:") {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(json_str) {
+                    let url = v["u"].as_str().unwrap_or("").to_string();
+                    let stream_type = v["k"].as_str().unwrap_or("Stream").to_string();
+                    let referer = v["r"].as_str().unwrap_or("").to_string();
+                    let title = v["t"].as_str().unwrap_or("Stream Web").to_string();
+
+                    if url.is_empty() {
+                        return;
+                    }
+
+                    let app_clone = app_title.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if stream_type == "HLS" {
+                            match inspect_hls(&url, &referer).await {
+                                Some((is_master, variants)) => {
+                                    let _ = app_clone.emit(
+                                        "sniffed-stream",
+                                        SniffedStreamPayload {
+                                            url,
+                                            stream_type: if is_master { "HLS Master".into() } else { "Single HLS".into() },
+                                            referer,
+                                            title,
+                                            is_master,
+                                            variants,
+                                        },
+                                    );
+                                }
+                                None => {} // Scarta se non è un m3u8 valido
+                            }
+                        } else {
+                            let _ = app_clone.emit(
+                                "sniffed-stream",
+                                SniffedStreamPayload {
+                                    url,
+                                    stream_type,
+                                    referer,
+                                    title,
+                                    is_master: false,
+                                    variants: vec![],
+                                },
+                            );
+                        }
+                    });
+                }
+            }
+        })
+        .build()
+        .map_err(|e| format!("Sniffer startup error: {}", e))?;
+
+    Ok(())
+}
+
+#[tauri::command]
+pub fn stop_web_sniffer(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("sniffer-win") {
+        let _ = win.close();
+    }
+    Ok(())
+}
+

@@ -1,0 +1,1446 @@
+<script lang="ts">
+  import '../app.css';
+  import { onMount } from 'svelte';
+  import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
+  import { open } from '@tauri-apps/plugin-dialog';
+  import TitleBar from '$lib/components/TitleBar.svelte';
+  import Sidebar from '$lib/components/Sidebar.svelte';
+  import ErrorToast from '$lib/components/ErrorToast.svelte';
+  import SettingsModal from '$lib/components/SettingsModal.svelte';
+  import ToolsSetupModal, { type BinaryTool } from '$lib/components/ToolsSetupModal.svelte';
+  import ToolsPage from '$lib/components/ToolsPage.svelte';
+  import MediaCard, { type MediaItem, type VideoFormatOption } from '$lib/components/MediaCard.svelte';
+  import DownloadCard, { type DownloadTask } from '$lib/components/DownloadCard.svelte';
+  import HistoryPage, { type HistoryEntry } from '$lib/components/HistoryPage.svelte';
+  import PlaylistsPage from '$lib/components/PlaylistsPage.svelte';
+  import YoutubePreviewModal from '$lib/components/YoutubePreviewModal.svelte';
+  import AboutModal from '$lib/components/AboutModal.svelte';
+  import SnifferModal, { type SniffedStream } from '$lib/components/SnifferModal.svelte';
+  import YtdlpHelpModal from '$lib/components/YtdlpHelpModal.svelte';
+  import LogsModal, { type LogEntry } from '$lib/components/LogsModal.svelte';
+  import { untrack } from 'svelte';
+  import {
+    FolderOpen,
+    FolderSearch,
+    ArrowDownCircle,
+    CheckCircle2,
+    Search,
+    ChevronDown,
+    Loader2,
+    Pause,
+    Play,
+    XCircle,
+    X,
+    ClipboardPaste,
+    RotateCcw,
+	ListVideo
+  } from '@lucide/svelte';
+
+  let detectedPlaylistType = $derived.by(() => {
+  const q = searchQuery.trim();
+  if (!q.startsWith('http')) return '';
+
+  const isRadio = /[?&]list=RD/i.test(q) || q.includes('start_radio=1');
+  if (isRadio) return 'Radio / Mix';
+
+  if (q.includes('/playlist') || q.includes('/sets/') || q.includes('/album/')) {
+    return 'Playlist';
+  }
+
+  if (/[?&]list=/i.test(q)) {
+    return 'Video in Playlist';
+  }
+
+  return '';
+});
+
+  async function checkClipboardForUrl() {
+    try {
+      const text = (await invoke<string>('read_clipboard_text')).trim();
+      if (
+        text &&
+        text !== lastSeenClipboard &&
+        text !== searchQuery.trim() &&
+        (text.startsWith('http://') || text.startsWith('https://'))
+      ) {
+        lastSeenClipboard = text;
+        clipboardUrl = text;
+      }
+    } catch {}
+  }
+
+  let successToast = $state('');
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function triggerSuccessToast(msg: string) {
+    successToast = msg;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      successToast = '';
+    }, 3000);
+  }
+
+  $effect(() => {
+    window.addEventListener('focus', checkClipboardForUrl);
+    return () => window.removeEventListener('focus', checkClipboardForUrl);
+  });
+
+  let activeDownloadsCount = $derived(
+  downloads.filter((d) => ['downloading', 'merging', 'queued'].includes(d.status)).length
+);
+  let clipboardUrl = $state('');
+  let lastSeenClipboard = '';
+  let showHelp = $state(false);
+  let showSniffer = $state(false);
+  let showLogs = $state(false);
+  let appLogs = $state<LogEntry[]>([]);
+  let writeFileLog = $state(true);
+  let showResetConfirm = $state(false);
+  let activeSidebar = $state('search');
+  let lastView = $state('search');
+  let showSettings = $state(false);
+  let showToolsSetup = $state(false);
+  let showTools = $state(false);
+  let clipStart = $state('');
+  let clipEnd = $state('');
+  let previewVideoId = $state<string | null>(null);
+  let previewTitle = $state('');
+  let previewUrl = $state('');
+  let showAbout = $state(false);
+  let downloadSubTab = $state<'downloading' | 'completed'>('downloading');
+  let showError = $state(false);
+  let downloadPath = $state('');
+  let searchQuery = $state('');
+  let searchType = $state('auto');
+  let searchEngine = $state('ytsearch12');
+  let isExtracting = $state(false);
+  let extractError = $state('');
+  let searchResults = $state<MediaItem[]>([]);
+  let selectedIds = $state<Record<string, boolean>>({});
+  let chosenFormats = $state<Record<string, VideoFormatOption>>({});
+  let selectedItems = $derived(searchResults.filter((item) => selectedIds[item.id]));
+  let allSelected = $derived(
+    searchResults.length > 0 && selectedItems.length === searchResults.length
+  );
+
+  let downloads = $state<DownloadTask[]>([]);
+  let historyEntries = $state<HistoryEntry[]>([]);
+  let activeDownloads = $derived(downloads.filter((d) => d.status !== 'completed'));
+  let completedDownloads = $derived(downloads.filter((d) => d.status === 'completed'));
+  let totalSpeed = $derived(
+    activeDownloads.find((d) => d.status === 'downloading')?.speed ?? '0.00 MB/s'
+  );
+  
+function openYoutubePreview(id: string, title: string, url: string) {
+  previewVideoId = id;
+  previewTitle = title;
+  previewUrl = url;
+}
+
+  async function confirmResetForm() {
+    showResetConfirm = false;
+    try {
+      await invoke('pause_or_cancel_download', { taskId: 'all', action: 'cancel' });
+    } catch {}
+    window.location.reload();
+  }
+  let binaryTools = $state<BinaryTool[]>([
+    {
+      id: 'yt-dlp',
+      name: 'yt-dlp',
+      role: 'Main extraction and download engine',
+      badge: 'REQUIRED',
+      version: '...',
+      size: '16 MB',
+      status: 'checking',
+      progress: 0,
+      path: ''
+    },
+    {
+      id: 'ffmpeg',
+      name: 'FFmpeg',
+      role: 'Audio/video muxing and conversione',
+      badge: 'ESSENTIAL',
+      version: '...',
+      size: '115 MB',
+      status: 'checking',
+      progress: 0,
+      path: ''
+    },
+    {
+      id: 'ffprobe',
+      name: 'FFprobe',
+      role: 'Analysis of multimedia streams and metadata',
+      badge: 'ESSENTIAL',
+      version: '...',
+      size: '28 MB',
+      status: 'checking',
+      progress: 0,
+      path: ''
+    },
+    {
+      id: 'aria2c',
+      name: 'aria2c',
+      role: 'Multi-connection accelerated download',
+      version: '...',
+      size: '5 MB',
+      status: 'checking',
+      progress: 0,
+      enabled: false,
+      path: ''
+    },
+    {
+      id: 'deno',
+      name: 'Deno',
+      role: 'JavaScript runtime for extracting web challenges',
+      version: '...',
+      size: '31 MB',
+      status: 'checking',
+      progress: 0,
+      path: ''
+    },
+    {
+      id: 'atomicparsley',
+      name: 'AtomicParsley',
+      role: 'Writing tags and covers on MP4/M4A',
+      version: '...',
+      size: '3 MB',
+      status: 'checking',
+      progress: 0,
+      path: ''
+    }
+  ]);
+function handleDownloadSniffedStream(stream: SniffedStream) {
+  queueDownload(
+    {
+      id: `sniff-${Date.now()}`,
+      title: stream.title || 'Stream Web',
+      webpage_url: stream.url, 
+      thumbnail: '',
+      duration: '',
+      uploader: 'Web Sniffer',
+      formats: [{ format_id: 'best', label: stream.streamType, ext: 'mp4', size_str: '' }]
+    },
+    { format_id: 'best', label: stream.streamType, ext: 'mp4', size_str: '' }
+  );
+}
+
+
+  async function syncHistory(updated: HistoryEntry[]) {
+    historyEntries = updated;
+    await invoke('save_download_history', { entries: updated });
+  }
+  onMount(() => {
+    let unlistenDownload: (() => void) | undefined;
+
+    (async () => {
+      try {
+        downloadPath = await invoke<string>('get_default_download_dir');
+        const savedDir = localStorage.getItem('dvm_download_dir');
+        if (savedDir) downloadPath = savedDir;
+
+        historyEntries = await invoke<HistoryEntry[]>('load_download_history');
+
+        const statuses = await invoke<
+          { id: string; installed: boolean; path: string; version: string }[]
+        >('check_all_tools');
+
+        binaryTools = binaryTools.map((tool) => {
+          const found = statuses.find((s) => s.id === tool.id);
+          if (!found) return tool;
+          return {
+            ...tool,
+            path: found.path,
+            version: found.version,
+            status: found.installed ? 'ready' : 'missing',
+            progress: found.installed ? 100 : 0
+          };
+        });
+
+        showToolsSetup = binaryTools.some((t) => t.status !== 'ready');
+
+        unlistenDownload = await listen<{
+          task_id: string;
+          status: 'downloading' | 'paused' | 'merging' | 'completed' | 'error';
+          progress: number;
+          speed: string;
+          eta: string;
+          size_str: string;
+          file_path?: string;
+          error?: string;
+        }>('download-progress', (event) => {
+          const p = event.payload;
+          const target = downloads.find((d) => d.taskId === p.task_id);
+          if (!target) return;
+
+          target.status = p.status;
+          if (p.progress >= 0) target.progress = p.progress;
+          target.speed = p.speed;
+          target.eta = p.eta;
+          if (p.size_str) target.sizeStr = p.size_str;
+          if (p.file_path !== undefined) target.filePath = p.file_path;
+          if (p.error !== undefined) target.error = p.error;
+
+          if (p.status === 'completed') {
+		  triggerSuccessToast('Download completed');
+            if (!historyEntries.some((h) => h.id === target.taskId)) {
+              const newEntry: HistoryEntry = {
+                id: target.taskId,
+                title: target.title,
+                url: target.url,
+                thumbnail: target.thumbnail,
+                format_id: target.formatId,
+                format_label: target.formatLabel,
+                size_str: target.sizeStr,
+                file_path: p.file_path ?? '',
+                downloaded_at: new Date().toLocaleString('it-IT', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })
+              };
+              const filtered = historyEntries.filter(
+                (h) => h.url.trim() !== target.url.trim()
+              );
+              syncHistory([newEntry, ...filtered]);
+            }
+          }
+        });
+
+      } catch (e) {
+        console.error('Initialization error:', e);
+      }
+    })();
+
+    return () => {
+      if (unlistenDownload) unlistenDownload();
+    };
+  });
+
+  async function handleSearch() {
+    if (!searchQuery.trim() || isExtracting) return;
+    isExtracting = true;
+    extractError = '';
+
+    try {
+      const items = await invoke<MediaItem[]>('extract_media_info', {
+        query: searchQuery,
+        searchEngine
+      });
+      const uniqueItems = items.filter(
+        (it, idx, arr) => arr.findIndex((x) => x.id === it.id) === idx
+      );
+
+      const isDirectUrl =
+        searchQuery.trim().startsWith('http://') || searchQuery.trim().startsWith('https://');
+
+      if (isDirectUrl) {
+        const newItems = uniqueItems.filter(
+          (newIt) => !searchResults.some((existing) => existing.id === newIt.id)
+        );
+        const updatedSelection = { ...selectedIds };
+        for (const it of newItems) {
+          updatedSelection[it.id] = false;
+        }
+        selectedIds = updatedSelection;
+        searchResults = [...newItems, ...searchResults];
+      } else {
+        const freshSelection: Record<string, boolean> = {};
+        for (const it of uniqueItems) {
+          freshSelection[it.id] = false;
+        }
+        selectedIds = freshSelection;
+        chosenFormats = {};
+        searchResults = uniqueItems;
+      }
+
+      searchQuery = '';
+    } catch (err) {
+      extractError = String(err);
+    } finally {
+      isExtracting = false;
+    }
+  }
+
+function exploreSavedUrl(url: string) {
+  searchQuery = url;
+  searchType = 'playlist';
+  activeSidebar = 'search';
+  handleSearch();
+}
+  function toggleSelectAll() {
+    const nextState = !allSelected;
+    const updated: Record<string, boolean> = {};
+    for (const item of searchResults) {
+      updated[item.id] = nextState;
+    }
+    selectedIds = updated;
+  }
+
+  async function queueSelectedDownloads() {
+    if (selectedItems.length === 0) return;
+    const itemsToQueue = [...selectedItems];
+    selectedIds = {};
+    for (const item of itemsToQueue) {
+      const fmt = chosenFormats[item.id] ?? item.formats[0];
+      if (fmt) {
+        await queueDownload(item, fmt);
+      }
+    }
+  }
+
+  function getSavedSettings() {
+    try {
+      const raw = localStorage.getItem('dvm_settings');
+      if (raw) {
+        return {
+          audio_lang: 'it_en',
+          max_concurrent: 3,
+          speed_limit: '0',
+          ...JSON.parse(raw)
+        };
+      }
+    } catch {}
+    return {
+      video: true,
+      audio: true,
+      ffmpeg_merge: true,
+      embed_chapters: false,
+      sponsor_block: false,
+      embed_subs: false,
+      auto_subs: false,
+      embed_thumbnail: false,
+      embed_metadata: false,
+      write_info_json: false,
+      file_conflict: 'skip',
+      output_template: '%(title)s.%(ext)s',
+      container: 'mp4',
+      audio_lang: 'it_en',
+      sub_langs: ['it', 'en'],
+      max_concurrent: 3,
+      speed_limit: '0'
+    };
+  }
+
+  function triggerBackendDownload(task: DownloadTask) {
+    const ariaEnabled = binaryTools.find((t) => t.id === 'aria2c')?.enabled ?? false;
+    downloads = downloads.map((d) =>
+      d.taskId === task.taskId
+        ? { ...d, status: 'downloading', speed: 'Start...', error: undefined }
+        : d
+    );
+
+    invoke('start_media_download', {
+      taskId: task.taskId,
+      url: task.url,
+      formatId: task.formatId,
+      outputDir: downloadPath,
+      useAria2c: ariaEnabled,
+      settings: {
+        ...getSavedSettings(),
+        clip_start: clipStart.trim(),
+        clip_end: clipEnd.trim()
+      }
+    }).catch((err) => {
+      downloads = downloads.map((d) =>
+        d.taskId === task.taskId ? { ...d, status: 'error', error: String(err) } : d
+      );
+    });
+  }
+
+
+
+  async function queueDownload(item: MediaItem, format: VideoFormatOption) {
+    const taskId = `${item.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const targetUrl = item.webpage_url || (item as any).url;
+
+    if (!targetUrl) {
+      console.error('Missing download URL:', item);
+      return;
+    }
+
+    downloads = [
+      {
+        taskId,
+        title: item.title,
+        url: targetUrl,
+        thumbnail: item.thumbnail,
+        formatId: format.format_id,
+        formatLabel: format.label,
+        status: 'queued',
+        progress: 0,
+        speed: 'In queue...',
+        eta: '--:--',
+        sizeStr: format.filesize_mb
+          ? format.filesize_mb >= 1024
+            ? `${(format.filesize_mb / 1024).toFixed(2)} GB`
+            : `${format.filesize_mb} MB`
+          : ''
+      },
+      ...downloads
+    ];
+
+    activeSidebar = 'downloads';
+    downloadSubTab = 'downloading';
+  }
+
+  $effect(() => {
+    const activeCount = downloads.filter(
+      (d) => d.status === 'downloading' || d.status === 'merging'
+    ).length;
+    const queuedCount = downloads.filter((d) => d.status === 'queued').length;
+
+    if (queuedCount > 0) {
+      untrack(() => {
+        const max = getSavedSettings().max_concurrent || 3;
+        if (activeCount < max) {
+          const nextQueued = [...downloads].reverse().find((d) => d.status === 'queued');
+          if (nextQueued) {
+            triggerBackendDownload(nextQueued);
+          }
+        }
+      });
+    }
+  });
+
+  $effect(() => {
+    const unlistenPromise = listen<LogEntry>('app-log', (e) => {
+      appLogs = [...appLogs, e.payload];
+    });
+    return () => {
+      unlistenPromise.then((fn) => fn());
+    };
+  });
+  
+  async function pauseDownload(task: DownloadTask) {
+    if (task.status === 'queued') {
+      downloads = downloads.map((d) =>
+        d.taskId === task.taskId ? { ...d, status: 'paused', speed: 'Paused' } : d
+      );
+      return;
+    }
+    await invoke('pause_or_cancel_download', { taskId: task.taskId, action: 'pause' });
+  }
+
+  async function resumeDownload(task: DownloadTask) {
+    downloads = downloads.map((d) =>
+      d.taskId === task.taskId
+        ? { ...d, status: 'queued', speed: 'In queue...', error: undefined }
+        : d
+    );
+  }
+
+
+  async function cancelDownload(task: DownloadTask) {
+    await invoke('pause_or_cancel_download', { taskId: task.taskId, action: 'cancel' });
+    downloads = downloads.filter((d) => d.taskId !== task.taskId);
+  }
+
+  async function pauseAllDownloads() {
+    for (const task of activeDownloads) {
+      if (task.status === 'downloading') await pauseDownload(task);
+    }
+  }
+
+  async function resumeAllDownloads() {
+    for (const task of activeDownloads) {
+      if (task.status === 'paused' || task.status === 'error') await resumeDownload(task);
+    }
+  }
+
+  async function cancelAllDownloads() {
+    for (const task of [...activeDownloads]) {
+      await cancelDownload(task);
+    }
+  }
+
+  function requeueFromHistory(entry: HistoryEntry) {
+    queueDownload(
+      {
+        id: entry.id,
+        title: entry.title,
+        uploader: '',
+        duration_str: '',
+        thumbnail: entry.thumbnail,
+        webpage_url: entry.url,
+        extractor: '',
+        formats: []
+      },
+      {
+        format_id: entry.format_id || 'bestvideo+bestaudio/best',
+        label: entry.format_label || 'Best Quality',
+        ext: 'mp4'
+      }
+    );
+  }
+
+  async function pickDownloadFolder() {
+    try {
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        defaultPath: downloadPath || undefined,
+        title: 'Select download folder'
+      });
+      if (typeof selected === 'string' && selected.trim().length > 0) {
+        downloadPath = selected;
+        localStorage.setItem('dvm_download_dir', selected);
+      }
+    } catch (err) {
+      console.error('Folder selection error:', err);
+    }
+  }
+
+  async function openDownloadFolder() {
+    if (!downloadPath) {
+      showError = true;
+      return;
+    }
+    try {
+      await invoke('open_folder_in_explorer', { path: downloadPath });
+    } catch {
+      showError = true;
+    }
+  }
+
+  function handleSidebarSelect(id: string) {
+  console.log('CLICK SIDEBAR:', id, 'ATTUALE:', activeSidebar);
+    showSettings = false;
+    showAbout = false;
+    showTools = false;
+    showSniffer = false;
+    showHelp = false;
+    showLogs = false;
+
+    if (id === 'settings') {
+      showSettings = true;
+    } else if (id === 'info') {
+      showAbout = true;
+    } else if (id === 'tools') {
+      showTools = true;
+    } else if (id === 'sniffer') {
+      showSniffer = true;
+    } else if (id === 'folder') {
+      openDownloadFolder();
+    } else if (id === 'help') {
+      showHelp = true;
+    } else if (id === 'logs') {
+      showLogs = true;
+    } else if (id === 'reset') {
+      showResetConfirm = true;
+    } else {
+      activeSidebar = id;
+    }
+  }
+
+
+
+</script>
+<div class="app-shell">
+  <TitleBar />
+  <div class="main-body">
+<Sidebar
+  activeTab={activeSidebar}
+  onSelect={handleSidebarSelect}
+  {activeDownloadsCount}
+  historyCount={historyEntries.length}
+/>
+
+
+
+    <main class="workspace">
+      {#if activeSidebar === 'search'}
+        <div class="search-bar">
+          <div class="search-input-wrap">
+            <Search size={15} color="#9ca3af" />
+            <div class="field-box">
+              <input
+                id="main-search-input"
+                type="text"
+                bind:value={searchQuery}
+                onkeydown={(e) => e.key === 'Enter' && handleSearch()}
+                placeholder=" "
+              />
+              <label for="main-search-input" class="floating-label">
+                Paste a URL or search for keywords...
+              </label>
+            </div>
+            {#if searchQuery}
+			{#if detectedPlaylistType}
+  <span class="playlist-pill" title="Playlist or Radio URL detected">
+    <ListVideo size={12} />
+    <span>{detectedPlaylistType}</span>
+  </span>
+{/if}
+              <button
+                type="button"
+                class="clear-clip-btn"
+                onclick={() => (searchQuery = '')}
+                title="Clear search"
+              >
+                <X size={13} />
+              </button>
+            {/if}
+          </div>
+
+          <div class="select-wrap">
+            <select bind:value={searchEngine} title="YouTube Results">
+              <option value="ytsearch12">12</option>
+              <option value="ytsearch25">25</option>
+              <option value="ytsearch50">50</option>
+              <option value="ytsearch100">100</option>
+            </select>
+            <ChevronDown size={14} class="chevron" />
+          </div>
+
+          <div class="clip-wrap" title="Optional time trim (e.g. 01:20 to 03:45)">
+            <input
+              type="text"
+              bind:value={clipStart}
+              placeholder="Start 00:00"
+            />
+            <span class="clip-sep">-</span>
+            <input
+              type="text"
+              bind:value={clipEnd}
+              placeholder="End 00:00"
+            />
+            {#if clipStart || clipEnd}
+              <button
+                type="button"
+                class="clear-clip-btn"
+                onclick={() => {
+                  clipStart = '';
+                  clipEnd = '';
+                }}
+                title="Clear trim times"
+              >
+                <X size={12} />
+              </button>
+            {/if}
+          </div>
+
+          <button class="search-submit" onclick={handleSearch} title="Analyze links or search">
+            <Search size={16} color="#ffffff" strokeWidth={2.2} />
+          </button>
+        </div>
+
+        {#if clipboardUrl}
+          <div class="clipboard-banner">
+            <ClipboardPaste size={14} color="#00aeec" />
+            <span class="clip-url" title={clipboardUrl}>{clipboardUrl}</span>
+            <button
+              type="button"
+              class="clip-action"
+              onclick={() => {
+                searchQuery = clipboardUrl;
+                clipboardUrl = '';
+                handleSearch();
+              }}
+            >
+              Analyze
+            </button>
+            <button
+              type="button"
+              class="clear-clip-btn"
+              onclick={() => (clipboardUrl = '')}
+              title="Ignore"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        {/if}
+
+
+        <div class="list-area results-list">
+
+          {#if isExtracting}
+<div class="center-msg">
+  <span class="dots-loader"><i></i><i></i><i></i></span>
+  <span>Metadata extraction in progress...</span>
+</div>
+          {/if}
+
+          {#if extractError}
+            <div class="error-banner">{extractError}</div>
+          {/if}
+
+          {#if searchResults.length > 0}
+            {#each searchResults as item, i (`${item.id}-${i}`)}
+<MediaCard
+  {item}
+  playlistIndex={searchResults.length > 1 && /[?&]list=/i.test(searchQuery) ? i + 1 : undefined}
+  bind:selected={() => !!selectedIds[item.id], (v) => (selectedIds[item.id] = v)}
+  bind:selectedFormat={chosenFormats[item.id]}
+  onPreview={(id, title, url) => {
+    previewVideoId = id;
+    previewTitle = title;
+    previewUrl = url;
+  }}
+  onDownload={queueDownload}
+/>
+
+            {/each}
+          {:else if !isExtracting}
+            <div class="center-msg muted">
+              Paste a link or search for keywords on YouTube and press Enter.
+            </div>
+          {/if}
+        </div>
+
+
+        {#if searchResults.length > 0}
+          <div class="multi-bar">
+            <div style="display: flex; gap: 8px;">
+              <button class="sel-all-btn" onclick={toggleSelectAll}>
+                {allSelected ? 'Deselect all' : `Select all (${searchResults.length})`}
+              </button>
+              <button
+                class="sel-all-btn"
+                onclick={() => {
+                  searchResults = [];
+                  selectedIds = {};
+                  chosenFormats = {};
+                }}
+              >
+                Clear list
+              </button>
+            </div>
+
+            <div class="multi-right">
+              <span class="sel-count">{selectedItems.length} selected</span>
+              <button
+                class="queue-sel-btn"
+                disabled={selectedItems.length === 0}
+                onclick={queueSelectedDownloads}
+              >
+                Download selected items ({selectedItems.length})
+              </button>
+            </div>
+          </div>
+        {/if}
+
+
+
+      {:else if activeSidebar === 'downloads'}
+        <div class="toolbar">
+          <div class="path-group">
+            <span class="label">Downloads folder</span>
+            <input
+              type="text"
+              readonly
+              value={downloadPath}
+              onclick={pickDownloadFolder}
+              title="Click to change folder"
+              style="cursor: pointer;"
+            />
+            <button class="folder-btn" onclick={pickDownloadFolder} title="Choose folder....">
+              <FolderSearch size={15} color="#4b5563" />
+            </button>
+            <button class="folder-btn" onclick={openDownloadFolder} title="Open in File Explorer">
+              <FolderOpen size={15} color="#00aeec" />
+            </button>
+          </div>
+
+
+          {#if activeDownloads.length > 0}
+            <div class="bulk-actions">
+              <button class="bulk-btn" onclick={pauseAllDownloads} title="Pause everything">
+                <Pause size={13} />
+                <span>Break</span>
+              </button>
+              <button class="bulk-btn resume" onclick={resumeAllDownloads} title="Record everything">
+                <Play size={13} />
+                <span>Resume</span>
+              </button>
+              <button class="bulk-btn cancel" onclick={cancelAllDownloads} title="Cancel all">
+                <XCircle size={13} />
+                <span>Stop</span>
+              </button>
+            </div>
+          {/if}
+
+         <!-- <div class="speed">Speed: {totalSpeed}</div> -->
+        </div>
+
+        <p class="hint">
+          Double-click a card to pause/resume, or use the quick-action buttons.
+        </p>
+
+        <div class="list-area results-list">
+          {#if downloadSubTab === 'downloading'}
+            {#if activeDownloads.length === 0}
+              <div class="center-msg muted">No active downloads at the moment.</div>
+            {:else}
+              {#each activeDownloads as task (task.taskId)}
+                <DownloadCard
+                  {task}
+                  onPause={pauseDownload}
+                  onResume={resumeDownload}
+                  onCancel={cancelDownload}
+                />
+              {/each}
+            {/if}
+          {:else}
+            {#if completedDownloads.length === 0}
+              <div class="center-msg muted">No files completed in this session.</div>
+            {:else}
+              {#each completedDownloads as task (task.taskId)}
+                <DownloadCard {task} />
+              {/each}
+            {/if}
+          {/if}
+        </div>
+
+        <div class="bottom-tabs">
+          <button
+            class:active={downloadSubTab === 'downloading'}
+            onclick={() => (downloadSubTab = 'downloading')}
+          >
+            <ArrowDownCircle size={16} />
+            <span>Downloading ({activeDownloads.length})</span>
+          </button>
+          <button
+            class:active={downloadSubTab === 'completed'}
+            onclick={() => (downloadSubTab = 'completed')}
+          >
+            <CheckCircle2 size={16} />
+            <span>Completed ({completedDownloads.length})</span>
+          </button>
+        </div>
+
+      {:else if activeSidebar === 'history'}
+        <HistoryPage
+          bind:entries={historyEntries}
+          onClear={() => syncHistory([])}
+          onRemove={(id) => syncHistory(historyEntries.filter((e) => e.id !== id))}
+          onRequeue={requeueFromHistory}
+        />
+      {:else if activeSidebar === 'playlists'}
+        <PlaylistsPage onExplore={exploreSavedUrl} />
+
+      {:else}
+        <div class="empty-view">
+          Section: <strong>{activeSidebar}</strong>
+        </div>
+      {/if}
+    </main>
+  </div>
+
+  <AboutModal bind:open={showAbout} />
+  <ErrorToast bind:visible={showError} />
+  <SnifferModal bind:open={showSniffer} onDownloadStream={handleDownloadSniffedStream} />
+  <SettingsModal bind:open={showSettings} onOpenTools={() => (showTools = true)} />
+  <YtdlpHelpModal bind:open={showHelp} />
+  <LogsModal bind:open={showLogs} bind:logs={appLogs} bind:writeFileLog />
+   <ToolsSetupModal bind:open={showToolsSetup} bind:tools={binaryTools} />
+  <YoutubePreviewModal bind:videoId={previewVideoId} title={previewTitle} url={previewUrl} />
+  
+    {#if successToast}
+    <div class="success-toast">
+      <span class="check-circle">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      </span>
+      <span>{successToast}</span>
+    </div>
+  {/if}
+</div>
+  
+  {#if showResetConfirm}
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="confirm-backdrop" onclick={() => (showResetConfirm = false)}>
+    <div class="confirm-box" onclick={(e) => e.stopPropagation()}>
+      <h4>Reset search form?</h4>
+      <p>All search fields, trim times, and current results will be cleared.</p>
+      <div class="confirm-actions">
+        <button type="button" class="btn-no" onclick={() => (showResetConfirm = false)}>
+          No
+        </button>
+        <button type="button" class="btn-yes" onclick={confirmResetForm}>
+          Yes, reset
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
+  <ToolsPage
+    bind:open={showTools}
+    bind:tools={binaryTools}
+    onOpenSetup={() => {
+      showTools = false;
+      showToolsSetup = true;
+    }}
+  />
+
+
+
+<style>
+.clear-clip-btn {
+  background: none;
+  border: none;
+  color: #9ca3af;
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+.clear-clip-btn:hover {
+  color: #dc2626;
+  background: #fee2e2;
+}
+
+.clip-wrap {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  border-left: 1px solid var(--border-color);
+  padding: 0 6px;
+  background: #fafafa;
+  flex-shrink: 0;
+}
+.clip-wrap input {
+  width: 74px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 11.5px;
+  color: var(--text-main);
+  text-align: center;
+}
+.clip-wrap input::placeholder {
+  color: #9ca3af;
+}
+.clip-sep {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    border: 1px solid #d1d5db;
+  }
+  .main-body { display: flex; flex: 1; overflow: hidden; }
+.workspace {
+  flex: 1;
+  min-width: 0;      /* <-- Blocca l'espansione orizzontale oltre la finestra */
+  overflow: hidden;  /* <-- Impedisce qualsiasi sbordamento */
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px 0 16px;
+}
+
+  .search-bar {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 34px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    overflow: hidden;
+    background: #fff;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .search-bar:hover { border-color: #c0c4cc; }
+  .search-bar:focus-within {
+    border-color: var(--primary-blue);
+    box-shadow: 0 0 0 2px rgba(0, 174, 236, 0.15);
+  }
+  .search-input-wrap {
+    flex: 1;
+    min-width: 60px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    height: 100%;
+  }
+  .search-input-wrap input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    border: none;
+    outline: none;
+    font-size: 13px;
+    color: var(--text-main);
+  }
+  .search-input-wrap input::placeholder { color: #9ca3af; }
+  .select-wrap {
+    position: relative; display: flex; align-items: center;
+    height: 100%; border-left: 1px solid var(--border-color); background: #ffffff;
+  }
+  .select-wrap select {
+    appearance: none;
+    border: none;
+    outline: none;
+    background: transparent;
+    padding: 0 22px 0 8px;
+    font-size: 12px;
+    color: #4b5563;
+    cursor: pointer;
+    height: 100%;
+  }
+  .select-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 100%;
+    border-left: 1px solid var(--border-color);
+    background: #ffffff;
+    flex-shrink: 0;
+  }
+  .search-submit {
+    width: 48px; height: 100%; border: none; background: var(--primary-blue);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: background 0.15s ease;
+  }
+  .search-submit:hover { background: #009cd6; }
+
+  .results-list {
+    display: flex; flex-direction: column; gap: 8px; padding: 12px 0;
+  }
+  .center-msg {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    gap: 8px; font-size: 13px; color: #4b5563;
+  }
+  .center-msg.muted { color: #9ca3af; }
+  .error-banner {
+    background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c;
+    font-size: 12.5px; padding: 10px 12px; border-radius: 6px;
+  }
+
+  .toolbar {
+    display: flex; justify-content: space-between;
+    align-items: center; gap: 10px;
+  }
+  .path-group {
+    display: flex; align-items: center; flex: 1;
+    border: 1px solid var(--border-color); border-radius: 4px;
+    overflow: hidden; height: 32px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .path-group:hover { border-color: #c0c4cc; }
+  .path-group:focus-within {
+    border-color: var(--primary-blue);
+    box-shadow: 0 0 0 2px rgba(0, 174, 236, 0.15);
+  }
+  .path-group .label {
+    background: #f9fafb; padding: 0 10px; font-size: 12px;
+    color: #4b5563; border-right: 1px solid var(--border-color);
+    height: 100%; display: flex; align-items: center; white-space: nowrap;
+  }
+  .path-group input {
+    flex: 1; border: none; padding: 0 10px;
+    font-size: 12px; color: #374151; outline: none; background: white;
+  }
+  .folder-btn {
+    border: none; background: #f9fafb; padding: 0 10px;
+    height: 100%; cursor: pointer; border-left: 1px solid var(--border-color);
+    display: flex; align-items: center;
+  }
+  .folder-btn:hover { background: #f3f4f6; }
+
+  .bulk-actions { display: flex; align-items: center; gap: 6px; }
+  .bulk-btn {
+    height: 30px; padding: 0 10px; border: 1px solid var(--border-color);
+    background: #ffffff; color: #4b5563; border-radius: 4px; font-size: 12px;
+    display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+    transition: all 0.12s;
+  }
+  .bulk-btn:hover {
+    border-color: var(--primary-blue); color: var(--primary-blue); background: #f0f9ff;
+  }
+  .bulk-btn.resume:hover {
+    border-color: #10b981; color: #059669; background: #ecfdf5;
+  }
+  .bulk-btn.cancel:hover {
+    border-color: #fca5a5; color: #dc2626; background: #fef2f2;
+  }
+
+  /* .speed { font-size: 13px; color: #374151; white-space: nowrap; } */
+  .hint { font-size: 12px; color: var(--primary-blue); margin-top: 8px; }
+  .list-area { flex: 1; overflow-y: auto; }
+  .bottom-tabs {
+    height: 42px; border-top: 1px solid var(--border-color);
+    display: flex; align-items: center; gap: 24px;
+  }
+  .bottom-tabs button {
+    background: none; border: none; font-size: 13px;
+    color: #4b5563; cursor: pointer; display: flex; align-items: center; gap: 6px;
+  }
+  .bottom-tabs button:hover { color: var(--primary-blue); }
+  .bottom-tabs button.active { color: var(--primary-blue); font-weight: 500; }
+  .empty-view {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    color: #9ca3af; font-size: 14px;
+  }
+    .multi-bar {
+    height: 44px;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #ffffff;
+  }
+  .sel-all-btn {
+    background: #f8fafc;
+    border: 1px solid var(--border-color);
+    color: #4b5563;
+    font-size: 12px;
+    padding: 5px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+  .sel-all-btn:hover {
+    border-color: var(--primary-blue);
+    color: var(--primary-blue);
+  }
+  .multi-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .sel-count {
+    font-size: 12px;
+    color: #6b7280;
+  }
+  .queue-sel-btn {
+    background: var(--primary-blue);
+    color: #ffffff;
+    border: none;
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .queue-sel-btn:hover:not(:disabled) {
+    background: #009cd6;
+  }
+  .queue-sel-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .clipboard-banner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 6px 10px;
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    border-radius: 5px;
+    font-size: 12px;
+  }
+  .clip-url {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #0369a1;
+  }
+  .clip-action {
+    background: var(--primary-blue);
+    color: #ffffff;
+    border: none;
+    border-radius: 4px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .clip-action:hover {
+    background: #009cd6;
+  }
+  .search-bar {
+    overflow: visible !important;
+  }
+
+  .search-input-wrap {
+    position: relative;
+    overflow: visible !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .search-input-wrap:focus-within {
+    border-color: #00aeec !important;
+    box-shadow: 0 0 0 2px rgba(0, 174, 236, 0.15);
+  }
+
+  .field-box {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+  }
+
+  .field-box input {
+    width: 100%;
+    height: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 13px;
+    color: var(--text-main);
+  }
+
+  .floating-label {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 12.5px;
+    color: #9ca3af;
+    pointer-events: none;
+    background: #ffffff;
+    padding: 0 5px;
+    border-radius: 3px;
+    white-space: nowrap;
+    transition: all 0.16s cubic-bezier(0.25, 0.1, 0.25, 1);
+  }
+
+  .field-box input:focus + .floating-label,
+  .field-box input:not(:placeholder-shown) + .floating-label {
+    top: -1px;
+    left: -16px;
+    transform: translateY(-50%);
+    font-size: 11px;
+    font-weight: 500;
+    color: #00aeec;
+  }
+  .confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 400;
+  }
+  .confirm-box {
+    width: 340px;
+    max-width: 90vw;
+    background: #ffffff;
+    border-radius: 10px;
+    padding: 18px 20px;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .confirm-box h4 {
+    margin: 0;
+    font-size: 15px;
+    color: #18191c;
+  }
+  .confirm-box p {
+    margin: 0;
+    font-size: 12.5px;
+    color: #4b5563;
+    line-height: 1.45;
+  }
+  .confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .btn-no,
+  .btn-yes {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 5px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .btn-no {
+    border: 1px solid #d1d5db;
+    background: #ffffff;
+    color: #374151;
+  }
+  .btn-no:hover {
+    background: #f3f4f6;
+  }
+  .btn-yes {
+    border: none;
+    background: #ef4444;
+    color: #ffffff;
+  }
+  .btn-yes:hover {
+    background: #dc2626;
+  }
+  .success-toast {
+    position: fixed;
+    top: 58px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #ffffff;
+    color: #262626;
+    padding: 12px 22px;
+    border-radius: 6px;
+    border: 1px solid #f0f0f0;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 14.5px;
+    font-weight: 400;
+    z-index: 500;
+    pointer-events: none;
+    animation: toastPop 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  }
+
+  .check-circle {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #199c52;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  @keyframes toastPop {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -10px);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  }
+.playlist-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e0f5fe;
+  color: var(--primary-blue);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+</style>
