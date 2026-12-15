@@ -607,7 +607,6 @@ function exploreSavedUrl(url: string) {
   }
 
   function handleSidebarSelect(id: string) {
-  console.log('CLICK SIDEBAR:', id, 'ATTUALE:', activeSidebar);
     showSettings = false;
     showAbout = false;
     showTools = false;
@@ -635,6 +634,7 @@ function exploreSavedUrl(url: string) {
       activeSidebar = id;
     }
   }
+
 
 
 
