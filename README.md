@@ -92,6 +92,9 @@ npm run tauri build
 ```
 
 ---
+## 📄 License
+
+Distributed under the MIT License. See `LICENSE` for more information.
 
 ## ⚠️ Disclaimer
 This software is intended for personal use only and should only be used to download content for which you hold the rights or have permission from the respective copyright holders and platform terms of service.
