@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import {
     Download, User, PlaySquare, Check,
-    ChevronDown, ExternalLink, Play, Info, Languages
+    ChevronDown, ExternalLink, Play, Info
   } from '@lucide/svelte';
 
   export interface VideoFormatOption {
@@ -28,9 +29,6 @@
   let showDescription = $state(false);
   let loadedDescription = $state('');
   let isLoadingDesc = $state(false);
-  let translatedDescription = $state('');
-  let showTranslated = $state(false);
-  let isTranslating = $state(false);
 
   let {
     item,
@@ -99,14 +97,20 @@
       });
   }
 
+  let lastItemId = '';
+
   $effect(() => {
-    formatsLoaded = false;
-    showDescription = false;
-    loadedDescription = '';
-    translatedDescription = '';
-    showTranslated = false;
-    availableFormats = item?.formats ?? [];
-    selectedFormatId = pickPreferredFormat(availableFormats);
+    const currentId = item?.id ?? '';
+    if (currentId !== lastItemId) {
+      lastItemId = currentId;
+      untrack(() => {
+        formatsLoaded = false;
+        showDescription = false;
+        loadedDescription = '';
+        availableFormats = item?.formats ?? [];
+        selectedFormatId = pickPreferredFormat(availableFormats);
+      });
+    }
 
     const onSettingsChanged = () => {
       selectedFormatId = pickPreferredFormat(availableFormats);
@@ -138,35 +142,6 @@
       } finally {
         isLoadingDesc = false;
       }
-    }
-  }
-
-  async function translateDescription() {
-    if (showTranslated) {
-      showTranslated = false;
-      return;
-    }
-    if (translatedDescription) {
-      showTranslated = true;
-      return;
-    }
-    const sourceText = (item.description || loadedDescription).trim();
-    if (!sourceText || isTranslating) return;
-
-    isTranslating = true;
-    try {
-      const url = `https://googleapis.com{encodeURIComponent(sourceText)}`;
-      const res = await fetch(url);
-      const data = await res.json();
-      if (Array.isArray(data?.[0])) {
-        translatedDescription = data[0].map((chunk: any) => chunk[0] ?? '').join('');
-        showTranslated = true;
-      }
-    } catch {
-      translatedDescription = 'Errore durante la traduzione.';
-      showTranslated = true;
-    } finally {
-      isTranslating = false;
     }
   }
 
@@ -268,33 +243,13 @@
         {#if isLoadingDesc}
           Loading description...
         {:else}
-          <div class="desc-toolbar">
-            <button
-              type="button"
-              class="translate-btn"
-              onclick={translateDescription}
-              disabled={isTranslating}
-            >
-              <Languages size={12} />
-              <span>
-                {#if isTranslating}
-                  Traduzione in corso...
-                {:else if showTranslated}
-                  Mostra originale
-                {:else}
-                  Traduci in Italiano
-                {/if}
-              </span>
-            </button>
-          </div>
-          <div class="desc-text">
-            {showTranslated ? translatedDescription : (item.description || loadedDescription)}
-          </div>
+          {item.description || loadedDescription}
         {/if}
       </div>
     {/if}
   </div>
 </div>
+
 
 
 
