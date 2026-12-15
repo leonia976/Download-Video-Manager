@@ -46,7 +46,15 @@ fn exe_name(id: &str) -> &'static str {
         _ => "",
     }
 }
-
+pub fn get_ytdlp_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let bin_dir = get_bin_dir(app)?;
+    let path = bin_dir.join(exe_name("yt-dlp"));
+    if path.exists() {
+        Ok(path)
+    } else {
+        Ok(PathBuf::from("yt-dlp"))
+    }
+}
 fn read_binary_version(id: &str, path: &Path) -> String {
     if !path.exists() {
         return "Mancante".into();

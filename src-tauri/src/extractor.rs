@@ -1,8 +1,8 @@
+use crate::tools::get_ytdlp_path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -27,39 +27,9 @@ pub struct MediaItem {
     pub description: Option<String>,
     pub formats: Vec<VideoFormatOption>,
 }
-#[tauri::command]
-pub async fn get_ytdlp_help(app: AppHandle) -> Result<String, String> {
-    let ytdlp = get_ytdlp_path(&app)?;
-    let output = tauri::async_runtime::spawn_blocking(move || {
-        let mut cmd = Command::new(&ytdlp);
-        cmd.arg("--help");
-        #[cfg(windows)]
-        cmd.creation_flags(0x08000000);
-        cmd.output()
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e| format!("Error running yt-dlp: {}", e))?;
 
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    if stdout.trim().is_empty() {
-        return Ok(String::from_utf8_lossy(&output.stderr).to_string());
-    }
-    Ok(stdout)
-}
-
-
-fn get_ytdlp_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let ytdlp = base.join("bin").join("yt-dlp.exe");
-    if !ytdlp.exists() {
-        return Err("yt-dlp.exe not found. Install it from the Tools tab..".into());
-    }
-    Ok(ytdlp)
-}
-
-fn format_duration(seconds: f64) -> String {
-    let total = seconds.round() as u64;
+fn format_duration(secs: f64) -> String {
+    let total = secs.round() as u64;
     let h = total / 3600;
     let m = (total % 3600) / 60;
     let s = total % 60;
@@ -68,40 +38,6 @@ fn format_duration(seconds: f64) -> String {
     } else {
         format!("{:02}:{:02}", m, s)
     }
-}
-
-fn extract_youtube_id(url: &str) -> Option<String> {
-    if let Some(pos) = url.find("youtu.be/") {
-        let rest = &url[pos + 9..];
-        let id: String = rest
-            .chars()
-            .take_while(|c| *c != '?' && *c != '&' && *c != '/')
-            .collect();
-        if !id.is_empty() {
-            return Some(id);
-        }
-    }
-    if let Some(pos) = url.find("v=") {
-        let rest = &url[pos + 2..];
-        let id: String = rest
-            .chars()
-            .take_while(|c| *c != '&' && *c != '#')
-            .collect();
-        if !id.is_empty() {
-            return Some(id);
-        }
-    }
-    if let Some(pos) = url.find("/shorts/") {
-        let rest = &url[pos + 8..];
-        let id: String = rest
-            .chars()
-            .take_while(|c| *c != '?' && *c != '&' && *c != '/')
-            .collect();
-        if !id.is_empty() {
-            return Some(id);
-        }
-    }
-    None
 }
 
 fn default_formats() -> Vec<VideoFormatOption> {
@@ -157,7 +93,36 @@ fn default_formats() -> Vec<VideoFormatOption> {
     ]
 }
 
+async fn fetch_og_image(page_url: &str) -> Option<String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(4))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+        .build()
+        .ok()?;
 
+    let html = client.get(page_url).send().await.ok()?.text().await.ok()?;
+    let head = &html[..html.len().min(60_000)];
+
+    for marker in ["og:image", "twitter:image"] {
+        if let Some(pos) = head.find(marker) {
+            let slice = &head[pos..head.len().min(pos + 600)];
+            if let Some(c_pos) = slice.find("content=") {
+                let after = &slice[c_pos + 8..];
+                let quote = after.chars().next()?;
+                if quote == '"' || quote == '\'' {
+                    let inner = &after[1..];
+                    if let Some(end) = inner.find(quote) {
+                        let img_url = inner[..end].trim();
+                        if img_url.starts_with("http") {
+                            return Some(img_url.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
 fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
     let id = v["id"].as_str().unwrap_or("unknown").to_string();
     let title = v["title"].as_str().unwrap_or("Unknown title").to_string();
@@ -170,7 +135,16 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
         .as_f64()
         .map(format_duration)
         .unwrap_or_else(|| "--:--".into());
-    let thumbnail = v["thumbnail"].as_str().unwrap_or("").to_string();
+    let thumbnail = v["thumbnail"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            v["thumbnails"]
+                .as_array()
+                .and_then(|arr| arr.iter().rev().find_map(|t| t["url"].as_str()))
+        })
+        .unwrap_or("")
+        .to_string();
     let webpage_url = v["webpage_url"]
         .as_str()
         .unwrap_or(fallback_url)
@@ -245,62 +219,27 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
 pub async fn extract_media_info(
     app: AppHandle,
     query: String,
-	search_engine: Option<String>,
+    mode: Option<String>,
+    search_type: Option<String>,
+    engine: Option<String>,
 ) -> Result<Vec<MediaItem>, String> {
     let url = query.trim().to_string();
     if url.is_empty() {
-        return Err("Paste a video link or enter keywords.".into());
+        return Err("Enter a valid URL or search keywords.".into());
     }
 
+    let mode = mode.or(search_type).unwrap_or_else(|| "auto".into());
+    let engine = engine.unwrap_or_else(|| "ytsearch12".into());
 
     let is_keyword_search = !url.starts_with("http://") && !url.starts_with("https://");
-    let is_playlist = is_keyword_search || url.contains("list=");
+    let is_playlist = is_keyword_search
+        || mode == "playlist"
+        || (mode == "auto"
+            && (url.contains("list=")
+                || url.contains("/playlist")
+                || url.contains("/sets/")
+                || url.contains("/album/")));
 
-    let engine = search_engine.unwrap_or_else(|| "ytsearch12".into());
-    let watch_base = format!("{}://{}.{}.{}/watch?v=", "https", "www", "youtube", "com");
-    let oembed_base = format!("{}://{}.{}.{}/oembed?url=", "https", "www", "youtube", "com");
-    let thumb_base = format!("{}://{}.{}.{}/vi/", "https", "i", "ytimg", "com");
-
-    // 1A. Video singolo YouTube istantaneo tramite oEmbed (solo per URL diretti)
-    if !is_playlist {
-        if let Some(video_id) = extract_youtube_id(&url) {
-            let clean_yt_url = format!("{}{}", watch_base, video_id);
-            let oembed_url = format!("{}{}&format=json", oembed_base, clean_yt_url);
-            let fallback_thumb = format!("{}{}/hqdefault.jpg", thumb_base, video_id);
-
-            let client = reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(4))
-                .build()
-                .map_err(|e| e.to_string())?;
-
-            if let Ok(res) = client.get(&oembed_url).send().await {
-                if res.status().is_success() {
-                    if let Ok(json) = res.json::<Value>().await {
-                        let title = json["title"].as_str().unwrap_or("YouTube Video").to_string();
-                        let uploader = json["author_name"].as_str().unwrap_or("YouTube").to_string();
-                        let thumbnail = json["thumbnail_url"]
-                            .as_str()
-                            .unwrap_or(&fallback_thumb)
-                            .to_string();
-
-                        return Ok(vec![MediaItem {
-                            id: video_id,
-                            title,
-                            uploader,
-                            duration_str: "HD".into(),
-                            thumbnail,
-                            webpage_url: clean_yt_url,
-                            extractor: "YouTube".into(),
-                            formats: default_formats(),
-							description: None,
-                        }]);
-                    }
-                }
-            }
-        }
-    }
-
-    // 1B. Estrazione Playlist oppure Ricerca per Parole Chiave su YouTube (ytsearch12:)
     if is_playlist {
         let ytdlp = get_ytdlp_path(&app)?;
         let bin_dir = ytdlp.parent().map(|p| p.to_path_buf()).unwrap_or_default();
@@ -322,6 +261,7 @@ pub async fn extract_media_info(
 
             let mut cmd = Command::new(&ytdlp);
             cmd.env("PATH", new_path);
+            cmd.env("PYTHONIOENCODING", "utf-8");
             cmd.stdin(Stdio::null());
             cmd.stdout(Stdio::piped());
             cmd.stderr(Stdio::piped());
@@ -331,6 +271,8 @@ pub async fn extract_media_info(
             }
 
             cmd.args([
+                "--encoding",
+                "utf-8",
                 "--flat-playlist",
                 "--dump-single-json",
                 "--no-warnings",
@@ -342,162 +284,83 @@ pub async fn extract_media_info(
 
             cmd.output()
         })
-
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("yt-dlp startup error: {}", e))?;
 
-        if !output.status.success() {
-            return Err("No results found for the search.".into());
-        }
+        if output.status.success() {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if let Ok(parsed) = serde_json::from_str::<Value>(&stdout) {
+                if let Some(entries) = parsed["entries"].as_array() {
+                    let mut list = Vec::new();
+                    for entry in entries {
+                        let vid = entry["id"].as_str().unwrap_or("").to_string();
+                        if vid.is_empty() {
+                            continue;
+                        }
+                        let title = entry["title"]
+                            .as_str()
+                            .unwrap_or("YouTube result")
+                            .to_string();
+                        let uploader = entry["uploader"]
+                            .as_str()
+                            .or_else(|| entry["channel"].as_str())
+                            .or_else(|| parsed["uploader"].as_str())
+                            .unwrap_or("YouTube")
+                            .to_string();
+                        let duration_str = entry["duration"]
+                            .as_f64()
+                            .map(format_duration)
+                            .unwrap_or_else(|| "HD".into());
+                        let webpage_url = entry["url"]
+                            .as_str()
+                            .filter(|s| s.starts_with("http"))
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| format!("https://youtube.com{}", vid));
+                        let thumbnail = entry["thumbnail"]
+                            .as_str()
+                            .filter(|s| !s.is_empty())
+                            .or_else(|| {
+                                entry["thumbnails"]
+                                    .as_array()
+                                    .and_then(|arr| arr.iter().rev().find_map(|t| t["url"].as_str()))
+                            })
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| format!("https://ytimg.com{}/hqdefault.jpg", vid));
 
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let parsed: Value = serde_json::from_str(&stdout)
-            .map_err(|e| format!("Invalid JSON results: {}", e))?;
-
-        if let Some(entries) = parsed["entries"].as_array() {
-            let mut list = Vec::new();
-            for entry in entries {
-                let vid = entry["id"].as_str().unwrap_or("").to_string();
-                if vid.is_empty() {
-                    continue;
+                        list.push(MediaItem {
+                            id: vid,
+                            title,
+                            uploader,
+                            duration_str,
+                            thumbnail,
+                            webpage_url,
+                            extractor: if is_keyword_search {
+                                "YouTube Search".into()
+                            } else if url.contains("list=RD") || url.contains("start_radio=1") {
+                                "YouTube Radio / Mix".into()
+                            } else {
+                                "YouTube Playlists".into()
+                            },
+                            description: entry["description"]
+                                .as_str()
+                                .map(|s| s.trim())
+                                .filter(|s| !s.is_empty())
+                                .map(|s| s.chars().take(1500).collect()),
+                            formats: default_formats(),
+                        });
+                    }
+                    if !list.is_empty() {
+                        return Ok(list);
+                    }
                 }
-                let title = entry["title"].as_str().unwrap_or("YouTube result").to_string();
-                let uploader = entry["uploader"]
-                    .as_str()
-                    .or_else(|| entry["channel"].as_str())
-                    .or_else(|| parsed["uploader"].as_str())
-                    .unwrap_or("YouTube")
-                    .to_string();
-                let duration_str = entry["duration"]
-                    .as_f64()
-                    .map(format_duration)
-                    .unwrap_or_else(|| "HD".into());
-                let webpage_url = entry["url"]
-                    .as_str()
-                    .filter(|s| s.starts_with("http"))
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| format!("{}{}", watch_base, vid));
-                let thumbnail = format!("{}{}/hqdefault.jpg", thumb_base, vid);
-
-                list.push(MediaItem {
-                    id: vid,
-                    title,
-                    uploader,
-                    duration_str,
-                    thumbnail,
-                    webpage_url,
-                    extractor: if is_keyword_search {
-                        "YouTube Search".into()
-                    } else if url.contains("list=RD") || url.contains("start_radio=1") {
-                        "YouTube Radio / Mix".into()
-                    } else {
-                        "YouTube Playlists".into()
-                    },
-                    description: entry["description"]
-                        .as_str()
-                        .map(|s| s.trim())
-                        .filter(|s| !s.is_empty())
-                        .map(|s| s.chars().take(1500).collect()),
-                    formats: default_formats(),
-                });
-
-            }
-            if !list.is_empty() {
-                return Ok(list);
             }
         }
     }
 
-
-    if is_playlist {
-        let ytdlp = get_ytdlp_path(&app)?;
-        let bin_dir = ytdlp.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-        let url_clone = url.clone();
-
-        let output = tauri::async_runtime::spawn_blocking(move || {
-            let current_path = std::env::var("PATH").unwrap_or_default();
-            let new_path = format!("{};{}", bin_dir.to_string_lossy(), current_path);
-
-            let mut cmd = Command::new(&ytdlp);
-            cmd.env("PATH", new_path);
-            cmd.stdin(Stdio::null());
-            cmd.stdout(Stdio::piped());
-            cmd.stderr(Stdio::piped());
-            cmd.args([
-                "--flat-playlist",
-                "--dump-single-json",
-                "--no-warnings",
-                &url_clone,
-            ]);
-
-            #[cfg(windows)]
-            cmd.creation_flags(0x08000000);
-
-            cmd.output()
-        })
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| format!("yt-dlp startup error: {}", e))?;
-
-        if !output.status.success() {
-            let msg = if is_keyword_search {
-                format!("No results found for \"{}\".", url)
-            } else {
-                format!("Unable to extract the playlist: {}", url)
-            };
-            return Err(msg);
-        }
-
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let parsed: Value = serde_json::from_str(&stdout)
-            .map_err(|e| format!("Invalid JSON playlist: {}", e))?;
-
-        if let Some(entries) = parsed["entries"].as_array() {
-            let mut list = Vec::new();
-            for entry in entries {
-                let vid = entry["id"].as_str().unwrap_or("").to_string();
-                if vid.is_empty() {
-                    continue;
-                }
-                let title = entry["title"].as_str().unwrap_or("Video Playlists").to_string();
-                let uploader = entry["uploader"]
-                    .as_str()
-                    .or_else(|| parsed["uploader"].as_str())
-                    .unwrap_or("YouTube")
-                    .to_string();
-                let duration_str = entry["duration"]
-                    .as_f64()
-                    .map(format_duration)
-                    .unwrap_or_else(|| "HD".into());
-                let webpage_url = entry["url"]
-                    .as_str()
-                    .filter(|s| s.starts_with("http"))
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| format!("{}{}", watch_base, vid));
-                let thumbnail = format!("{}{}/hqdefault.jpg", thumb_base, vid);
-
-                list.push(MediaItem {
-                    id: vid,
-                    title,
-                    uploader,
-                    duration_str,
-                    thumbnail,
-					description: None,
-                    webpage_url,
-                    extractor: "YouTube Playlists".into(),
-                    formats: default_formats(),
-                });
-            }
-            if !list.is_empty() {
-                return Ok(list);
-            }
-        }
-    }
-	
     let ytdlp = get_ytdlp_path(&app)?;
     let bin_dir = ytdlp.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-    let url_clone = url.clone();
+    let target_url = url.clone();
 
     let output = tauri::async_runtime::spawn_blocking(move || {
         let current_path = std::env::var("PATH").unwrap_or_default();
@@ -505,16 +368,17 @@ pub async fn extract_media_info(
 
         let mut cmd = Command::new(&ytdlp);
         cmd.env("PATH", new_path);
+        cmd.env("PYTHONIOENCODING", "utf-8");
         cmd.stdin(Stdio::null());
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());
         cmd.args([
+            "--encoding",
+            "utf-8",
+            "--no-playlist",
             "--dump-single-json",
             "--no-warnings",
-            "--no-playlist",
-            "--skip-download",
-            "--no-check-formats",
-            &url_clone,
+            &target_url,
         ]);
 
         #[cfg(windows)]
@@ -527,30 +391,33 @@ pub async fn extract_media_info(
     .map_err(|e| format!("yt-dlp startup error: {}", e))?;
 
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let err_msg = stderr
-            .lines()
-            .filter(|l| l.contains("ERROR:"))
-            .last()
-            .or_else(|| stderr.lines().last())
-            .unwrap_or("Unable to extract the video.");
-        return Err(err_msg.to_string());
+        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if err.is_empty() {
+            "Unable to extract media from this URL.".into()
+        } else {
+            err
+        });
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let parsed: Value = serde_json::from_str(&stdout)
-        .map_err(|e| format!("Invalid JSON response: {}", e))?;
+    let parsed: Value =
+        serde_json::from_str(&stdout).map_err(|e| format!("Invalid JSON metadata: {}", e))?;
 
-    Ok(vec![parse_single_entry(&parsed, &url)])
+    let mut item = parse_single_entry(&parsed, &url);
+    if item.thumbnail.is_empty() && item.webpage_url.starts_with("http") {
+        if let Some(og) = fetch_og_image(&item.webpage_url).await {
+            item.thumbnail = og;
+        }
+    }
+
+    Ok(vec![item])
 }
 
 #[tauri::command]
-pub async fn fetch_video_formats(
-    app: AppHandle,
-    url: String,
-) -> Result<Vec<VideoFormatOption>, String> {
+pub async fn fetch_video_formats(app: AppHandle, url: String) -> Result<Vec<VideoFormatOption>, String> {
     let ytdlp = get_ytdlp_path(&app)?;
     let bin_dir = ytdlp.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let target_url = url.clone();
 
     let output = tauri::async_runtime::spawn_blocking(move || {
         let current_path = std::env::var("PATH").unwrap_or_default();
@@ -561,16 +428,7 @@ pub async fn fetch_video_formats(
         cmd.stdin(Stdio::null());
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());
-        cmd.args([
-            "--dump-single-json",
-            "--no-warnings",
-            "--no-playlist",
-            "--skip-download",
-            "--no-check-formats",
-            "--extractor-args",
-            "youtube:player_client=android",
-            &url,
-        ]);
+        cmd.args(["--no-playlist", "--dump-single-json", "--no-warnings", &target_url]);
 
         #[cfg(windows)]
         cmd.creation_flags(0x08000000);
@@ -579,17 +437,21 @@ pub async fn fetch_video_formats(
     })
     .await
     .map_err(|e| e.to_string())?
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| format!("yt-dlp error: {}", e))?;
 
     if !output.status.success() {
-        return Err("Unable to read the detailed formats".into());
+        return Ok(default_formats());
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let parsed: Value = serde_json::from_str(&stdout).map_err(|e| e.to_string())?;
-    let item = parse_single_entry(&parsed, "");
-    Ok(item.formats)
+    if let Ok(parsed) = serde_json::from_str::<Value>(&stdout) {
+        let item = parse_single_entry(&parsed, &url);
+        return Ok(item.formats);
+    }
+
+    Ok(default_formats())
 }
+
 #[tauri::command]
 pub async fn fetch_video_description(app: AppHandle, url: String) -> Result<String, String> {
     let ytdlp = get_ytdlp_path(&app)?;
@@ -631,3 +493,19 @@ pub async fn fetch_video_description(app: AppHandle, url: String) -> Result<Stri
     }
 }
 
+#[tauri::command]
+pub async fn get_ytdlp_help(app: AppHandle) -> Result<String, String> {
+    let ytdlp = get_ytdlp_path(&app)?;
+    let output = tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = Command::new(&ytdlp);
+        cmd.arg("--help");
+        #[cfg(windows)]
+        cmd.creation_flags(0x08000000);
+        cmd.output()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("yt-dlp error: {}", e))?;
+
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}

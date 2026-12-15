@@ -185,13 +185,17 @@ pub async fn start_media_download(
         let mut args = vec![
             "--encoding".to_string(),
             "utf-8".to_string(),
-            "--restrict-filenames".to_string(), 
+            "--restrict-filenames".to_string(),
             "--newline".to_string(),
             "--progress".to_string(),
             "--progress-template".to_string(),
             "download:PROG:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress._total_bytes_str,progress._total_bytes_estimate_str,progress._downloaded_bytes_str)s".to_string(),
             "--no-warnings".to_string(),
             "--no-playlist".to_string(),
+            "--retries".to_string(),
+            "10".to_string(),
+            "--fragment-retries".to_string(),
+            "10".to_string(),
             "-f".to_string(),
             effective_format,
             "--ffmpeg-location".to_string(),
@@ -215,7 +219,8 @@ pub async fn start_media_download(
             args.push(format!("deno:{}", deno_path.to_string_lossy()));
         }
         args.push("--extractor-args".to_string());
-        args.push("youtube:player_client=default,-tv,web_safari,web_embedded".to_string());
+        args.push("youtube:player_client=android_vr,tv_simply,default".to_string());
+
         if use_multistreams {
             args.push("--audio-multistreams".to_string());
         }
@@ -278,11 +283,12 @@ pub async fn start_media_download(
             args.push("--force-keyframes-at-cuts".to_string());
         }
 
-        if use_aria2c && aria2c_exists {
+        let is_youtube = url.contains("youtube.com") || url.contains("youtu.be");
+        if use_aria2c && aria2c_exists && !is_youtube {
             args.push("--downloader".to_string());
             args.push("aria2c".to_string());
             args.push("--downloader-args".to_string());
-            args.push("aria2c:-x 16 -s 16 -k 1M".to_string());
+            args.push("aria2c:-x 4 -s 4 -k 1M".to_string());
         }
 
         args.push(url.clone());
@@ -319,6 +325,7 @@ pub async fn start_media_download(
                 return;
             }
         };
+
 
         {
             let mut map = ACTIVE_TASKS.lock().unwrap();
@@ -397,19 +404,45 @@ pub async fn start_media_download(
 
         match status {
             Ok(s) if s.success() => {
-                let _ = app.emit(
-                    "download-progress",
-                    DownloadProgressPayload {
-                        task_id: tid,
-                        status: "completed".into(),
-                        progress: 100.0,
-                        speed: "".into(),
-                        eta: "00:00".into(),
-                        size_str: "".into(),
-                        file_path: final_file,
-                        error: None,
-                    },
-                );
+                let valid_file = final_file
+                    .as_ref()
+                    .filter(|p| !p.trim().is_empty() && std::path::Path::new(p.trim()).exists())
+                    .cloned();
+
+                if let Some(real_path) = valid_file {
+                    let _ = app.emit(
+                        "download-progress",
+                        DownloadProgressPayload {
+                            task_id: tid,
+                            status: "completed".into(),
+                            progress: 100.0,
+                            speed: "".into(),
+                            eta: "00:00".into(),
+                            size_str: "".into(),
+                            file_path: Some(real_path),
+                            error: None,
+                        },
+                    );
+                } else {
+                    let err_msg = if last_stderr.is_empty() {
+                        "File was not created on disk (stream blocked or HTTP 403).".into()
+                    } else {
+                        last_stderr
+                    };
+                    let _ = app.emit(
+                        "download-progress",
+                        DownloadProgressPayload {
+                            task_id: tid,
+                            status: "error".into(),
+                            progress: 0.0,
+                            speed: "".into(),
+                            eta: "".into(),
+                            size_str: "".into(),
+                            file_path: None,
+                            error: Some(err_msg),
+                        },
+                    );
+                }
             }
             _ => {
                 let err_msg = if last_stderr.is_empty() {
@@ -432,6 +465,7 @@ pub async fn start_media_download(
                 );
             }
         }
+
     });
 
     Ok(())
