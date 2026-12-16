@@ -88,6 +88,81 @@ async fn read_clipboard_text() -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+fn is_portable_mode() -> bool {
+    std::env::current_exe()
+        .ok()
+        .map(|p| {
+            let path_str = p.to_string_lossy().to_lowercase();
+            !path_str.contains("program files")
+                && !path_str.contains("appdata\\local\\programs")
+                && !path_str.contains("appdata\\local\\dvm")
+        })
+        .unwrap_or(true)
+}
+
+
+#[tauri::command]
+fn cleanup_portable_data(app: AppHandle) -> Result<(), String> {
+    downloader::kill_all_active_downloads();
+
+    let clean_path = |p: std::path::PathBuf| -> String {
+        p.to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_string()
+    };
+
+    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let local_data = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+
+    let roaming_dvm = app_data
+        .parent()
+        .map(|p| p.join("dvm"))
+        .unwrap_or_else(|| app_data.clone());
+    let local_dvm = local_data
+        .parent()
+        .map(|p| p.join("dvm"))
+        .unwrap_or_else(|| local_data.clone());
+
+    let targets = vec![
+        clean_path(app_data),
+        clean_path(local_data),
+        clean_path(roaming_dvm),
+        clean_path(local_dvm),
+    ];
+
+    for dir in &targets {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    let cmd_line = format!(
+        "ping 127.0.0.1 -n 3 > nul & rd /s /q \"{}\" & rd /s /q \"{}\" & rd /s /q \"{}\" & rd /s /q \"{}\"",
+        targets[0], targets[1], targets[2], targets[3]
+    );
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        const DETACHED_PROCESS: u32 = 0x00000008;
+
+        std::process::Command::new("cmd.exe")
+            .raw_arg(format!("/C \"{}\"", cmd_line))
+            .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        std::process::exit(0);
+    });
+
+    Ok(())
+}
+
+
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -108,6 +183,7 @@ pub fn run() {
             extractor::fetch_video_description,
             extractor::get_ytdlp_help,
             downloader::start_media_download,
+            downloader::start_aria2_download,
             downloader::pause_or_cancel_download,
             downloader::load_download_history,
             downloader::save_download_history,
@@ -118,7 +194,9 @@ pub fn run() {
             get_logs_info,
             clear_log_file,
             read_log_file,
-            read_clipboard_text
+            read_clipboard_text,
+            is_portable_mode,
+            cleanup_portable_data
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

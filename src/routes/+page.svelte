@@ -55,6 +55,15 @@
   return '';
 });
 
+function isDirectAria2Url(q: string): boolean {
+  const clean = q.trim();
+  if (clean.startsWith('magnet:?')) return true;
+  if (!clean.startsWith('http://') && !clean.startsWith('https://')) return false;
+  const pathOnly = clean.split('?')[0].toLowerCase();
+  return /\.(mp4|mkv|webm|avi|mov|mp3|flac|wav|m4a|zip|rar|7z|iso|exe|msi|pdf|torrent)$/.test(pathOnly);
+}
+
+
   async function checkClipboardForUrl() {
     try {
       const text = (await invoke<string>('read_clipboard_text')).trim();
@@ -368,6 +377,44 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
 
   async function handleSearch() {
     if (!searchQuery.trim() || isExtracting) return;
+
+    if (isDirectAria2Url(searchQuery)) {
+      const rawUrl = searchQuery.trim();
+      const fileName = rawUrl.startsWith('magnet:?')
+        ? 'Magnet Torrent Download'
+        : decodeURIComponent(rawUrl.split('?')[0].split('/').pop() || 'Direct File');
+
+      const task: DownloadTask = {
+        taskId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        title: fileName,
+        url: rawUrl,
+        thumbnail: 'aria2c-file',
+        formatId: 'aria2c',
+        formatLabel: 'ARIA2C (16x)',
+        status: 'downloading',
+        progress: 0,
+        speed: 'Starting...',
+        eta: '--:--',
+        sizeStr: ''
+      };
+
+      downloads = [task, ...downloads];
+      activeSidebar = 'downloads';
+      downloadSubTab = 'downloading';
+      searchQuery = '';
+
+      invoke('start_aria2_download', {
+        taskId: task.taskId,
+        url: task.url,
+        outputDir: downloadPath
+      }).catch((err) => {
+        downloads = downloads.map((d) =>
+          d.taskId === task.taskId ? { ...d, status: 'error', error: String(err) } : d
+        );
+      });
+      return;
+    }
+
     isExtracting = true;
     extractError = '';
 
@@ -420,6 +467,7 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
       isExtracting = false;
     }
   }
+
 
 
 function exploreSavedUrl(url: string) {

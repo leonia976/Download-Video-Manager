@@ -1,10 +1,29 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { X, Wrench } from '@lucide/svelte';
+   import { invoke } from '@tauri-apps/api/core';
   let isClosing = $state(false);
   let originStyle = $state('0px 100%');
   let creatorName = $state('AL');
   let compatibleVideo = $state(false);
+  
+  let isPortable = $state(false);
+let confirmingClean = $state(false);
+
+// Dentro onMount:
+invoke<boolean>('is_portable_mode')
+  .then((res) => (isPortable = res))
+  .catch(() => (isPortable = false));
+
+async function cleanPortableData() {
+  try {
+    localStorage.clear();
+    await invoke('cleanup_portable_data');
+  } catch (e) {
+    alert('Error: ' + String(e));
+  }
+}
+
   $effect(() => {
     if (open) {
       isClosing = false;
@@ -291,6 +310,35 @@
               </div>
             {/if}
 
+{#if isPortable}
+  <div class="setting-row">
+    <div class="setting-info">
+      <span class="setting-label">Clean AppData & Tools (Portable Reset)</span>
+      <span class="setting-desc">Removes yt-dlp, FFmpeg, cache, history, and logs from this PC</span>
+    </div>
+    {#if !confirmingClean}
+      <button type="button" class="danger-btn" onclick={() => (confirmingClean = true)}>
+        Clean Data
+      </button>
+    {:else}
+      <div style="display: flex; gap: 6px; flex-shrink: 0;">
+        <button
+          type="button"
+          class="cancel-btn"
+          style="height: 30px; padding: 0 10px;"
+          onclick={() => (confirmingClean = false)}
+        >
+          Cancel
+        </button>
+        <button type="button" class="danger-btn solid" onclick={cleanPortableData}>
+          Confirm Clean
+        </button>
+      </div>
+    {/if}
+  </div>
+{/if}
+
+
           {:else if activeTab === 'av'}
             <div class="setting-row">
               <div class="setting-info">
@@ -308,32 +356,31 @@
                 </label>
               </div>
             </div>
-<div class="setting-row">
-  <div class="setting-info">
-    <span class="setting-label">Compatible video mode (H.264 / AAC)</span>
-    <span class="setting-desc">Prefer widely supported codecs instead of AV1/VP9</span>
-  </div>
-  <label class="chk-label">
-    <input type="checkbox" bind:checked={compatibleVideo} />
-    <span>Enable</span>
-  </label>
-</div>
+
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Compatible video mode (H.264 / AAC)</span>
+                <span class="setting-desc">Prefer widely supported codecs instead of AV1/VP9</span>
+              </div>
+              <input type="checkbox" class="toggle" bind:checked={compatibleVideo} />
+            </div>
+
             <div class="setting-row">
               <div class="setting-info">
                 <span class="setting-label">Preferred resolution</span>
                 <span class="setting-desc">Quality automatically selected on cards</span>
               </div>
-<select class="setting-select" bind:value={preferredResolution}>
-  <option value="Best Quality">Best Quality (Video-Audio)</option>
-  <option value="2160p 4K">2160p (4K)</option>
-  <option value="1440p 2K">1440p (2K)</option>
-  <option value="1080p Full HD">1080p Full HD</option>
-  <option value="720p HD">720p HD</option>
-  <option value="480p SD">480p SD</option>
-  <option value="360p">360p</option>
-  <option value="240p">240p</option>
-  <option value="144p">144p</option>
-</select>
+              <select class="setting-select" bind:value={preferredResolution}>
+                <option value="Best Quality">Best Quality (Video-Audio)</option>
+                <option value="2160p 4K">2160p (4K)</option>
+                <option value="1440p 2K">1440p (2K)</option>
+                <option value="1080p Full HD">1080p Full HD</option>
+                <option value="720p HD">720p HD</option>
+                <option value="480p SD">480p SD</option>
+                <option value="360p">360p</option>
+                <option value="240p">240p</option>
+                <option value="144p">144p</option>
+              </select>
             </div>
 
             <div class="setting-row">
@@ -351,6 +398,7 @@
                 <option value="all">All audio tracks (Multi-track)</option>
               </select>
             </div>
+
 
             <div class="setting-row">
               <div class="setting-info">
@@ -729,5 +777,38 @@
   .save-btn:hover {
     background: #009cd6;
   }
-  
+    .danger-btn {
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    color: #dc2626;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.12s;
+  }
+  .danger-btn:hover {
+    background: #fee2e2;
+    border-color: #f87171;
+  }
+  .danger-btn.solid {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+  }
+  .danger-btn.solid:hover {
+    background: #b91c1c;
+  }
+  :global(:root[data-theme='dark']) .danger-btn:not(.solid) {
+    background: rgba(220, 38, 38, 0.14);
+    border-color: rgba(248, 113, 113, 0.35);
+    color: #f87171;
+  }
+  :global(:root[data-theme='dark']) .chk-label {
+    color: var(--text-main);
+  }
+
 </style>

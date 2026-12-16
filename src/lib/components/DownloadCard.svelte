@@ -1,6 +1,16 @@
 <script lang="ts">
   import { openPath } from '@tauri-apps/plugin-opener';
-  import { Play, Pause, Copy, Check, X, CheckCircle2, AlertCircle } from '@lucide/svelte';
+  import {
+    Play,
+    Pause,
+    Copy,
+    Check,
+    X,
+    CheckCircle2,
+    AlertCircle,
+    PlaySquare,
+    Package
+  } from '@lucide/svelte';
 
   export interface DownloadTask {
     taskId: string;
@@ -31,6 +41,12 @@
   } = $props();
 
   let copied = $state(false);
+  let imgFailed = $state(false);
+
+  let fileExt = $derived.by(() => {
+    const m = task.title?.match(/\.([a-zA-Z0-9]{2,7})$/);
+    return m ? m[1].toUpperCase() : 'FILE';
+  });
 
   async function openDownloadedFile() {
     if (task.filePath) {
@@ -57,8 +73,23 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="dl-card" class:paused={task.status === 'paused'} ondblclick={handleDoubleClick}>
   <div class="thumb">
-    {#if task.thumbnail}
-      <img src={task.thumbnail} alt={task.title} referrerpolicy="no-referrer" />
+    {#if task.thumbnail === 'aria2c-file'}
+      <div class="thumb-placeholder aria2-badge">
+        <Package size={20} color="#00aeec" />
+        <span>{fileExt}</span>
+      </div>
+    {:else if task.thumbnail && !imgFailed}
+      <img
+        src={task.thumbnail}
+        alt={task.title}
+        referrerpolicy="no-referrer"
+        onerror={() => (imgFailed = true)}
+      />
+    {:else}
+      <div class="thumb-placeholder">
+        <PlaySquare size={20} color="#94a3b8" />
+        <span>NO PREVIEW</span>
+      </div>
     {/if}
   </div>
 
@@ -160,7 +191,6 @@
     {/if}
   </div>
 </div>
-
 
 <style>
   .dl-card {
@@ -339,5 +369,26 @@
   @keyframes shimmer {
     0% { background-position: 200% 0; }
     100% { background-position: -200% 0; }
+  }
+  .thumb-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+  color: #94a3b8;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+:global(:root[data-theme='dark']) .thumb-placeholder {
+  background: linear-gradient(135deg, #1e222a 0%, #272c36 100%);
+  color: #64748b;
+}
+  .thumb-placeholder.aria2-badge {
+    color: #00aeec;
   }
 </style>

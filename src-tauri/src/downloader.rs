@@ -635,3 +635,216 @@ pub fn load_download_history(app: AppHandle) -> Result<Vec<HistoryEntry>, String
 
     Ok(entries)
 }
+#[tauri::command]
+pub async fn start_aria2_download(
+    app: AppHandle,
+    task_id: String,
+    url: String,
+    output_dir: String,
+) -> Result<(), String> {
+    let bin_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("bin");
+    let aria2_path = bin_dir.join("aria2c.exe");
+
+    if !aria2_path.exists() {
+        return Err("aria2c.exe not found. Install it from Tools first.".into());
+    }
+
+    let tid = task_id.clone();
+    std::thread::spawn(move || {
+        use std::io::{BufReader, Read};
+        use std::process::{Command, Stdio};
+        #[cfg(windows)]
+        use std::os::windows::process::CommandExt;
+
+        let mut cmd = Command::new(&aria2_path);
+        cmd.args([
+            &url,
+            "-d",
+            &output_dir,
+            "-x",
+            "16",
+            "-s",
+            "16",
+            "-k",
+            "1M",
+            "--continue=true",
+            "--seed-time=0",
+            "--summary-interval=1",
+            "--console-log-level=notice",
+        ]);
+        cmd.stdout(Stdio::piped());
+        cmd.stderr(Stdio::piped());
+
+        #[cfg(windows)]
+        cmd.creation_flags(0x08000000);
+
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = app.emit(
+                    "download-progress",
+                    DownloadProgressPayload {
+                        task_id: tid,
+                        status: "error".into(),
+                        progress: 0.0,
+                        speed: "".into(),
+                        eta: "".into(),
+                        size_str: "".into(),
+                        file_path: None,
+                        error: Some(format!("aria2c startup error: {}", e)),
+                    },
+                );
+                return;
+            }
+        };
+
+        {
+            let mut map = ACTIVE_TASKS.lock().unwrap();
+            map.insert(tid.clone(), child.id());
+        }
+
+        let stdout = child.stdout.take().unwrap();
+        let mut reader = BufReader::new(stdout);
+        let mut buf = Vec::new();
+        let mut byte = [0u8; 1];
+
+        while let Ok(n) = reader.read(&mut byte) {
+            if n == 0 {
+                break;
+            }
+            if byte[0] == b'\n' || byte[0] == b'\r' {
+                if !buf.is_empty() {
+                    let line = String::from_utf8_lossy(&buf).to_string();
+                    buf.clear();
+                    let trimmed = line.trim();
+                    if !trimmed.is_empty() {
+                        let _ = app.emit(
+                            "download-log",
+                            serde_json::json!({
+                                "task_id": tid,
+                                "line": trimmed
+                            }),
+                        );
+
+                        if let (Some(p_start), Some(p_end)) = (trimmed.find('('), trimmed.find("%)")) {
+                            if let Ok(pct) = trimmed[p_start + 1..p_end].parse::<f64>() {
+                                let size_str = trimmed
+                                    .split_whitespace()
+                                    .nth(1)
+                                    .and_then(|s| s.split('(').next())
+                                    .unwrap_or("")
+                                    .to_string();
+                                let speed = trimmed
+                                    .split("DL:")
+                                    .nth(1)
+                                    .and_then(|s| s.split_whitespace().next())
+                                    .unwrap_or("")
+                                    .to_string();
+                                let eta = trimmed
+                                    .split("ETA:")
+                                    .nth(1)
+                                    .and_then(|s| s.split(']').next())
+                                    .unwrap_or("--:--")
+                                    .to_string();
+
+                                let _ = app.emit(
+                                    "download-progress",
+                                    DownloadProgressPayload {
+                                        task_id: tid.clone(),
+                                        status: "downloading".into(),
+                                        progress: pct,
+                                        speed,
+                                        eta,
+                                        size_str,
+                                        file_path: None,
+                                        error: None,
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
+            } else {
+                buf.push(byte[0]);
+            }
+        }
+
+
+        let status = child.wait();
+        {
+            let mut map = ACTIVE_TASKS.lock().unwrap();
+            map.remove(&tid);
+        }
+
+        let user_action = {
+            let mut actions = TASK_ACTIONS.lock().unwrap();
+            actions.remove(&tid)
+        };
+
+        if let Some(act) = user_action {
+            if act == "pause" {
+                let _ = app.emit(
+                    "download-progress",
+                    DownloadProgressPayload {
+                        task_id: tid,
+                        status: "paused".into(),
+                        progress: -1.0,
+                        speed: "On a break".into(),
+                        eta: "--:--".into(),
+                        size_str: "".into(),
+                        file_path: None,
+                        error: None,
+                    },
+                );
+            }
+            return;
+        }
+
+        match status {
+            Ok(s) if s.success() => {
+                let file_name = url
+                    .split('?')
+                    .next()
+                    .and_then(|u| u.split('/').last())
+                    .filter(|f| !f.is_empty() && !url.starts_with("magnet:"))
+                    .map(|f| std::path::Path::new(&output_dir).join(f).to_string_lossy().to_string())
+                    .unwrap_or(output_dir);
+
+                let _ = app.emit(
+                    "download-progress",
+                    DownloadProgressPayload {
+                        task_id: tid,
+                        status: "completed".into(),
+                        progress: 100.0,
+                        speed: "".into(),
+                        eta: "00:00".into(),
+                        size_str: "".into(),
+                        file_path: Some(file_name),
+                        error: None,
+                    },
+                );
+            }
+            _ => {
+                let _ = app.emit(
+                    "download-progress",
+                    DownloadProgressPayload {
+                        task_id: tid,
+                        status: "error".into(),
+                        progress: 0.0,
+                        speed: "".into(),
+                        eta: "".into(),
+                        size_str: "".into(),
+                        file_path: None,
+                        error: Some("aria2c download interrupted or failed".into()),
+                    },
+                );
+            }
+        }
+    });
+
+    Ok(())
+}
