@@ -85,22 +85,6 @@ pnpm install
 # Run the application in development mode
 pnpm tauri dev
 ```
-
-
-# Install frontend dependencies
-npm install
-
-# Run the application in development mode
-npm run tauri dev
-```
-
-### Production Build
-```bash
-# Generate the optimized executable / installer in src-tauri/target/release/bundle
-npm run tauri build
-```
-### Build Executable (.exe) Only
-
 To compile only the standalone `.exe` file without generating an installer, run:
 
 ```bash
