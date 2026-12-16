@@ -95,7 +95,7 @@
     <div class="setup-card" onclick={(e) => e.stopPropagation()}>
       {#if phase === 'prompt'}
         <div class="card-header">
-          <div class="icon-badge"><Sparkles size={18} color="#059669" /></div>
+          <div class="icon-badge"><Sparkles size={18} color="#18191c" /></div>
           <div style="flex: 1;">
             <h3>YT-DLP Component Management</h3>
             <p>Verify, download, or update the executables managed by the app.</p>
@@ -143,7 +143,7 @@
 
       {:else}
         <div class="card-header">
-          <div class="icon-badge"><Sparkles size={18} color="#059669" /></div>
+          <div class="icon-badge"><Sparkles size={18} color="#18191c" /></div>
           <div>
             <h3>Tool Configuration</h3>
             <p>Installing local binary package...</p>
@@ -154,12 +154,16 @@
           <div class="overall-top">
             <div>
               <span class="meta-label">OVERALL PROGRESS</span>
-              <div class="active-line">
-                {activeTool?.name} • Downloading...
+              <div class="active-wrap">
+                <span class="circle-spinner"></span>
+                <div class="active-line">
+                  {activeTool?.name} • Downloading...
+                </div>
               </div>
             </div>
             <div class="big-pct">{overallProgress}%</div>
           </div>
+
 
           <div class="progress-track">
             <div class="progress-fill" style="width: {overallProgress}%"></div>
@@ -252,7 +256,7 @@
     width: 36px;
     height: 36px;
     border-radius: 10px;
-    background: #d1fae5;
+    /*background: #d1fae5;*/
     display: flex;
     align-items: center;
     justify-content: center;
@@ -320,16 +324,16 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #f59e0b;
+    background: #FF0000;
   }
-  .dot.ready { background: #10b981; }
+  .dot.ready { background: #35e815; }
 
   .install-btn {
     width: 100%;
     height: 40px;
     border: none;
     border-radius: 10px;
-    background: #0f766e;
+    background: #2b96c0;
     color: #ffffff;
     font-size: 13.5px;
     font-weight: 500;
@@ -340,7 +344,7 @@
     cursor: pointer;
     transition: background 0.15s;
   }
-  .install-btn:hover { background: #0d9488; }
+  .install-btn:hover { background: #08679f; }
 
   .overall-box, .run-list {
     background: #ffffff;
@@ -374,7 +378,7 @@
   }
   .progress-fill {
     height: 100%;
-    background: #0f766e;
+    background: #2b96c0;
     transition: width 0.2s ease;
   }
   .stage-grid {
@@ -408,7 +412,7 @@
   }
   .mini-fill {
     height: 100%;
-    background: #0f766e;
+    background: #2b96c0;
     transition: width 0.2s ease;
   }
   .mini-console {
@@ -422,6 +426,32 @@
     line-height: 1.45;
     user-select: text;
     cursor: text;
+  }
+  .active-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .circle-spinner {
+    width: 15px;
+    height: 15px;
+    border: 2px solid #e2e8f0;
+    border-top-color: #2b96c0;
+    border-radius: 50%;
+    animation: spinCircle 0.75s linear infinite;
+    flex-shrink: 0;
+  }
+
+  :global(:root[data-theme='dark']) .circle-spinner {
+    border-color: #2c313c;
+    border-top-color: #00aeec;
+  }
+
+  @keyframes spinCircle {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
 </style>
