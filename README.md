@@ -107,7 +107,7 @@ pnpm tauri build --no-bundle
 ```
 ---
 
-## 📥 Download
+## 📥 Releases Download
 
 Download the latest Windows executable (`.exe`) or installer from the Releases page:
 
