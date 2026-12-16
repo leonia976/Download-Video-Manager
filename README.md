@@ -135,7 +135,7 @@ Use this application responsibly
 We do not condone the use of this software to violate local laws or platform terms of service (including the DMCA).
 Users are personally responsible for ensuring they use this software fairly and within legal boundaries.
 
-<sub>**Note:** The repo has the latest updates. Releases work great, though small translation fixes (e.g., *"Chiudi"* → *"Close"*) appear here first.</sub>
+<sub>**Note:** The repo has the latest updates. Releases work great, though small translation fixes (e.g., *"Chiudi"* → *"Close"*) appear here first. add in v1.1.</sub>
 
 
 
