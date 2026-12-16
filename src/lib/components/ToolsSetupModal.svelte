@@ -100,7 +100,7 @@
             <h3>YT-DLP Component Management</h3>
             <p>Verify, download, or update the executables managed by the app.</p>
           </div>
-          <button class="close-x" onclick={() => (open = false)} title="Chiudi">
+          <button class="close-x" onclick={() => (open = false)} title="Close">
             <X size={16} />
           </button>
         </div>
