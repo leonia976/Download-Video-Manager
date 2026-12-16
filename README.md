@@ -109,3 +109,6 @@ Distributed under the MIT [LICENSE](https://opensource.org/license/mit) for more
 Use this application responsibly
 We do not condone the use of this software to violate local laws or platform terms of service (including the DMCA).
 Users are personally responsible for ensuring they use this software fairly and within legal boundaries.
+
+> **Note:** This repository contains the most up-to-date version of the code. While the releases are fully functional and complete, I might have missed a few strings during the English translation (for example, a "Close" button still labeled as "Chiudi").
+
