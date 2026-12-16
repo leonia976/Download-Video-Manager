@@ -98,6 +98,14 @@ npm run tauri dev
 # Generate the optimized executable / installer in src-tauri/target/release/bundle
 npm run tauri build
 ```
+### Build Executable (.exe) Only
+
+To compile only the standalone `.exe` file without generating an installer, run:
+
+```bash
+pnpm tauri build --no-bundle
+```
+
 ### Change App Icon
 
 1. Place a **512x512 px PNG** image in the `root` folder of the project and name it `app-icon.png`.
