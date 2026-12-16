@@ -104,5 +104,10 @@ npm run tauri build
 
 Distributed under the MIT [LICENSE](https://opensource.org/license/mit) for more information.
 
-## ⚠️ Disclaimer
-This software is intended for personal use only and should only be used to download content for which you hold the rights or have permission from the respective copyright holders and platform terms of service.
+## ⚠️ Disclaimer / Educational Purpose Only
+
+This project has been developed **strictly for educational, learning, and research purposes**.
+
+* **No Warranty:** The code is provided *"as-is"*, without any express or implied warranties of functionality, security, or fitness for production environments.
+* **Liability:** The author assumes no responsibility or liability for any damages, data loss, or misuse resulting from the execution or modification of this software.
+* **Ethical & Legal Use:** Users are solely responsible for complying with all applicable local and international laws. Using this software for unauthorized or malicious activities is strictly prohibited.
