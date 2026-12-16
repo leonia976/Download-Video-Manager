@@ -105,7 +105,15 @@ To compile only the standalone `.exe` file without generating an installer, run:
 ```bash
 pnpm tauri build --no-bundle
 ```
+---
 
+## 📥 Download
+
+Download the latest Windows executable (`.exe`) or installer from the Releases page:
+
+[Download Latest Release](https://github.com/leonia976/Download-Video-Manager/releases/tag/Download-Video-Manager)
+
+> **Note:** On first launch, open the **Tools** tab inside the app to download `yt-dlp` and `FFmpeg` automatically.
 ### Change App Icon
 
 1. Place a **512x512 px PNG** image in the `root` folder of the project and name it `app-icon.png`.
