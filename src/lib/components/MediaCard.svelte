@@ -30,6 +30,7 @@
   let loadedDescription = $state('');
   let isLoadingDesc = $state(false);
   let copied = $state(false);
+  let imgFailed = $state(false);
 
   let {
     item,
@@ -115,6 +116,7 @@
         formatsLoaded = false;
         showDescription = false;
         loadedDescription = '';
+        imgFailed = false;
         availableFormats = item?.formats ?? [];
         selectedFormatId = pickPreferredFormat(availableFormats);
       });
@@ -177,11 +179,18 @@
     }}
     title={item.description || loadedDescription || (ytEmbedId ? 'Click for video preview' : item.title)}
   >
-    {#if item.thumbnail}
-      <img src={item.thumbnail} alt={item.title} loading="lazy" referrerpolicy="no-referrer" />
+    {#if item.thumbnail && !imgFailed}
+      <img
+        src={item.thumbnail}
+        alt={item.title}
+        loading="lazy"
+        referrerpolicy="no-referrer"
+        onerror={() => (imgFailed = true)}
+      />
     {:else}
       <div class="thumb-placeholder">
         <PlaySquare size={24} color="#94a3b8" />
+        <span>NO PREVIEW</span>
       </div>
     {/if}
     {#if ytEmbedId}
@@ -265,9 +274,6 @@
     {/if}
   </div>
 </div>
-
-
-
 
 <style>
   .media-card {

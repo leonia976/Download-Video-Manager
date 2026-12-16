@@ -8,7 +8,8 @@
     RotateCcw,
     Copy,
     Check,
-    ExternalLink
+    ExternalLink,
+    PlaySquare
   } from '@lucide/svelte';
 
   export interface HistoryEntry {
@@ -37,6 +38,7 @@
 
   let filterText = $state('');
   let copiedId = $state<string | null>(null);
+  let failedThumbs = $state<Record<string, boolean>>({});
 
   let filteredEntries = $derived(
     entries.filter(
@@ -45,6 +47,7 @@
         (e.url && e.url.toLowerCase().includes(filterText.trim().toLowerCase()))
     )
   );
+
   async function openFile(path: string) {
     if (!path || !path.trim()) {
       alert('File path not recorded for this entry.');
@@ -53,7 +56,6 @@
     try {
       await openPath(path);
     } catch (err) {
-      // Fallback: se il file non si apre direttamente, prova ad aprire la cartella che lo contiene
       const folder = path.replace(/\\[^\\]+$/, '');
       if (folder && folder !== path) {
         try {
@@ -64,6 +66,7 @@
       alert(`Unable to open the file:\n${path}\n\nIt may have been moved or deleted.`);
     }
   }
+
   async function copyLink(item: HistoryEntry) {
     if (!item.url) return;
     await navigator.clipboard.writeText(item.url);
@@ -103,8 +106,19 @@
       {#each filteredEntries as item (item.id)}
         <div class="row-card">
           <div class="thumb">
-            {#if item.thumbnail}
-              <img src={item.thumbnail} alt={item.title} />
+            {#if item.thumbnail && !failedThumbs[item.id]}
+              <img
+                src={item.thumbnail}
+                alt={item.title}
+                loading="lazy"
+                referrerpolicy="no-referrer"
+                onerror={() => (failedThumbs[item.id] = true)}
+              />
+            {:else}
+              <div class="thumb-placeholder">
+                <PlaySquare size={20} color="#94a3b8" />
+                <span>NO PREVIEW</span>
+              </div>
             {/if}
           </div>
 
@@ -151,7 +165,7 @@
             {/if}
 
             {#if item.file_path}
-              <button class="play-btn" onclick={() => openPath(item.file_path)} title="Play file">
+              <button class="play-btn" onclick={() => openFile(item.file_path)} title="Play file">
                 <Play size={13} />
                 <span>Open</span>
               </button>
@@ -166,6 +180,7 @@
     {/if}
   </div>
 </div>
+
 
 <style>
   .history-page {
@@ -380,6 +395,25 @@
     background: #fee2e2;
     color: #dc2626;
   }
+    .thumb-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+    color: #94a3b8;
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  :global(:root[data-theme='dark']) .thumb-placeholder {
+    background: linear-gradient(135deg, #1e222a 0%, #272c36 100%);
+    color: #64748b;
+  }
+
 </style>
 
 
