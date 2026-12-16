@@ -110,6 +110,6 @@ Use this application responsibly
 We do not condone the use of this software to violate local laws or platform terms of service (including the DMCA).
 Users are personally responsible for ensuring they use this software fairly and within legal boundaries.
 
-> **Note:** The repository contains the most up-to-date version of the project. Although the releases are stable, I might have missed a few strings in the translation (for instance, I recently noticed a "Close" button still written as *"Chiudi"*, which has now been fixed in the repo).
+> **Note:** The repo is always up to date. Releases are stable, though minor translation typos (like *"Chiudi"* instead of *"Close"*) may occasionally slip through and get fixed here first.
 
 
