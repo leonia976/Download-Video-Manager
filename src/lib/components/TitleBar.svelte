@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { Tv, User, Star, Minus, Square, X, Clapperboard } from '@lucide/svelte';
+  import { Minus, Square, X, Eye } from '@lucide/svelte';
   import { getVersion } from '@tauri-apps/api/app';
 
   const appWindow = getCurrentWindow();
@@ -36,13 +36,9 @@
   });
 </script>
 
-
-
 <header class="titlebar" data-tauri-drag-region>
   <div class="left" data-tauri-drag-region>
-    <div class="logo-box">
-      <Clapperboard size={16} color="#074d8b" />
-    </div>
+    <Eye size={22} color="currentColor" data-tauri-drag-region />
     <span class="app-title" data-tauri-drag-region>
       Download Video Manager
       {#if appVersion}
@@ -54,11 +50,7 @@
     </span>
   </div>
 
-
-
-
   <div class="right">
-
     <button class="win-btn" onclick={() => appWindow.minimize()} title="Minimizza">
       <Minus size={15} />
     </button>
@@ -70,6 +62,7 @@
     </button>
   </div>
 </header>
+
 
 <style>
   .version-badge {
@@ -93,24 +86,7 @@ border-bottom: 1px solid #d7d7d7;
 	
   }
   .left, .right { display: flex; align-items: center; gap: 10px; }
-  .logo-box {
-    width: 24px; height: 24px; background: #e0f5fe;
-    border-radius: 6px; display: flex; align-items: center; justify-content: center;
-  }
-  .app-title { font-size: 14px; font-weight: 500; }
-  /*
-  .user-btn {
-    display: flex; align-items: center; gap: 6px;
-    background: none; border: none; color: var(--text-muted);
-    font-size: 13px; cursor: pointer; padding: 4px 8px; border-radius: 4px;
-  }
- 
-  .user-btn:hover { background: #f3f4f6; }
-  .avatar {
-    width: 22px; height: 22px; border-radius: 50%;
-    background: #e5e7eb; display: flex; align-items: center; justify-content: center;
-  }
-    */
+
   .win-btn {
     background: none; border: none; width: 30px; height: 30px;
     cursor: pointer; border-radius: 4px; color: #4b5563;

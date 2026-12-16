@@ -475,9 +475,9 @@
   }
 
   .modal {
-    width: 620px;
+    width: 630px;
     max-width: 94vw;
-    height: 440px;
+    height: 550px;
     max-height: 88vh;
     background: #ffffff;
     border: 1px solid #eef0f4;

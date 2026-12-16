@@ -123,7 +123,7 @@
   let allSelected = $derived(
     searchResults.length > 0 && selectedItems.length === searchResults.length
   );
-
+  let taskLogs = $state<Record<string, string[]>>({});
   let downloads = $state<DownloadTask[]>([]);
   let historyEntries = $state<HistoryEntry[]>([]);
   let activeDownloads = $derived(downloads.filter((d) => d.status !== 'completed'));
@@ -233,6 +233,7 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
   }
   onMount(() => {
     let unlistenDownload: (() => void) | undefined;
+    let unlistenTaskLog: (() => void) | undefined;
 
     (async () => {
       try {
@@ -260,6 +261,39 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
 
         showToolsSetup = binaryTools.some((t) => t.status !== 'ready');
 
+        unlistenTaskLog = await listen<{ task_id: string; line: string }>(
+          'download-log',
+          (event) => {
+            const { task_id, line } = event.payload;
+            const prev = taskLogs[task_id] ?? [];
+            taskLogs[task_id] = prev.length >= 200 ? [...prev.slice(-199), line] : [...prev, line];
+
+            const lower = line.toLowerCase();
+            if (
+              lower.includes('error') ||
+              lower.includes('warning:') ||
+              lower.includes('postprocessing:') ||
+              lower.includes('unable to')
+            ) {
+              const isErr =
+                lower.includes('error') ||
+                lower.includes('postprocessing:') ||
+                lower.includes('unable to');
+              const now = new Date().toLocaleTimeString('it-IT', { hour12: false });
+              appLogs = [
+                ...appLogs,
+                {
+                  ts: now,
+                  level: isErr ? 'ERROR' : 'WARN',
+                  source: 'yt-dlp',
+                  message: line
+                }
+              ];
+            }
+          }
+        );
+
+
         unlistenDownload = await listen<{
           task_id: string;
           status: 'downloading' | 'paused' | 'merging' | 'completed' | 'error';
@@ -283,7 +317,7 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
           if (p.error !== undefined) target.error = p.error;
 
           if (p.status === 'completed') {
-		  triggerSuccessToast('Download completed');
+            triggerSuccessToast('Download completed');
             if (!historyEntries.some((h) => h.id === target.taskId)) {
               const newEntry: HistoryEntry = {
                 id: target.taskId,
@@ -307,9 +341,19 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
               );
               syncHistory([newEntry, ...filtered]);
             }
+          } else if (p.status === 'error') {
+            const now = new Date().toLocaleTimeString('it-IT', { hour12: false });
+            appLogs = [
+              ...appLogs,
+              {
+                ts: now,
+                level: 'ERROR',
+                source: 'downloader',
+                message: `${target.title} -> ${p.error || 'Download failed'}`
+              }
+            ];
           }
         });
-
       } catch (e) {
         console.error('Initialization error:', e);
       }
@@ -317,8 +361,10 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
 
     return () => {
       if (unlistenDownload) unlistenDownload();
+      if (unlistenTaskLog) unlistenTaskLog();
     };
   });
+
 
   async function handleSearch() {
     if (!searchQuery.trim() || isExtracting) return;
@@ -360,10 +406,21 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
       searchQuery = '';
     } catch (err) {
       extractError = String(err);
+      const now = new Date().toLocaleTimeString('it-IT', { hour12: false });
+      appLogs = [
+        ...appLogs,
+        {
+          ts: now,
+          level: 'ERROR',
+          source: 'extractor',
+          message: String(err)
+        }
+      ];
     } finally {
       isExtracting = false;
     }
   }
+
 
 function exploreSavedUrl(url: string) {
   searchQuery = url;

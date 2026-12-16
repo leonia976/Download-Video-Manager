@@ -21,6 +21,7 @@ fn default_audio_lang() -> String {
 #[derive(Deserialize, Clone)]
 pub struct DownloadSettings {
     pub video: bool,
+	pub use_aria2c: Option<bool>,
     pub audio: bool,
     pub ffmpeg_merge: bool,
     pub embed_chapters: bool,
@@ -283,13 +284,16 @@ pub async fn start_media_download(
             args.push("--force-keyframes-at-cuts".to_string());
         }
 
-        let is_youtube = url.contains("youtube.com") || url.contains("youtu.be");
-        if use_aria2c && aria2c_exists && !is_youtube {
-            args.push("--downloader".to_string());
-            args.push("aria2c".to_string());
-            args.push("--downloader-args".to_string());
-            args.push("aria2c:-x 4 -s 4 -k 1M".to_string());
-        }
+let enable_aria2c = settings.use_aria2c.unwrap_or(use_aria2c);
+let is_youtube = url.contains("youtube.com") || url.contains("youtu.be");
+
+if enable_aria2c && aria2c_exists && !is_youtube {
+    args.push("--downloader".to_string());
+    args.push("aria2c".to_string());
+    args.push("--downloader-args".to_string());
+    args.push("aria2c:-x 4 -s 4 -k 1M".to_string());
+}
+
 
         args.push(url.clone());
 

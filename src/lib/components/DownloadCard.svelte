@@ -1,6 +1,6 @@
 <script lang="ts">
   import { openPath } from '@tauri-apps/plugin-opener';
-  import { Play, Pause, X, CheckCircle2, AlertCircle } from '@lucide/svelte';
+  import { Play, Pause, Copy, Check, X, CheckCircle2, AlertCircle } from '@lucide/svelte';
 
   export interface DownloadTask {
     taskId: string;
@@ -30,6 +30,8 @@
     onCancel?: (task: DownloadTask) => void;
   } = $props();
 
+  let copied = $state(false);
+
   async function openDownloadedFile() {
     if (task.filePath) {
       await openPath(task.filePath);
@@ -43,13 +45,20 @@
       onResume(task);
     }
   }
+
+  async function copyUrl() {
+    if (!task?.url) return;
+    await navigator.clipboard.writeText(task.url);
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
+  }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="dl-card" class:paused={task.status === 'paused'} ondblclick={handleDoubleClick}>
   <div class="thumb">
     {#if task.thumbnail}
-      <img src={task.thumbnail} alt={task.title} />
+      <img src={task.thumbnail} alt={task.title} referrerpolicy="no-referrer" />
     {/if}
   </div>
 
@@ -60,6 +69,23 @@
       </span>
       <div class="right-controls">
         <span class="fmt-tag">{task.formatLabel}</span>
+
+        <button
+          type="button"
+          class="ctrl-btn"
+          onclick={(e) => {
+            e.stopPropagation();
+            copyUrl();
+          }}
+          ondblclick={(e) => e.stopPropagation()}
+          title="Copy URL"
+        >
+          {#if copied}
+            <Check size={13} color="#10b981" />
+          {:else}
+            <Copy size={13} />
+          {/if}
+        </button>
 
         {#if task.status === 'downloading'}
           <button class="ctrl-btn" onclick={() => onPause?.(task)} title="Pausa">
@@ -115,7 +141,6 @@
         ></div>
       </div>
 
-
       <div class="stats-row">
         <span>
           {#if task.status === 'merging'}
@@ -132,10 +157,10 @@
         <span class="speed-txt" class:paused-txt={task.status === 'paused'}>{task.speed}</span>
         <span>ETA {task.eta}</span>
       </div>
-
     {/if}
   </div>
 </div>
+
 
 <style>
   .dl-card {

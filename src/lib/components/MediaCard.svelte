@@ -3,7 +3,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import {
-    Download, User, PlaySquare, Check,
+    Download, User, Copy, PlaySquare, Check,
     ChevronDown, ExternalLink, Play, Info
   } from '@lucide/svelte';
 
@@ -29,6 +29,7 @@
   let showDescription = $state(false);
   let loadedDescription = $state('');
   let isLoadingDesc = $state(false);
+  let copied = $state(false);
 
   let {
     item,
@@ -79,6 +80,13 @@
       }
     } catch {}
     return formats[0].format_id;
+  }
+
+  async function copyUrl() {
+    if (!item?.webpage_url) return;
+    await navigator.clipboard.writeText(item.webpage_url);
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
   }
 
   function loadDetailedFormats() {
@@ -226,6 +234,14 @@
         title="Show / hide description"
       >
         <Info size={14} />
+      </button>
+
+      <button type="button" class="ext-btn" onclick={copyUrl} title="Copy URL">
+        {#if copied}
+          <Check size={14} color="#10b981" />
+        {:else}
+          <Copy size={14} />
+        {/if}
       </button>
 
       <button class="ext-btn" onclick={openInBrowser} title="Open in browser">
