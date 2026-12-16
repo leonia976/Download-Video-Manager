@@ -4,7 +4,7 @@
   let isClosing = $state(false);
   let originStyle = $state('0px 100%');
   let creatorName = $state('AL');
-  
+  let compatibleVideo = $state(false);
   $effect(() => {
     if (open) {
       isClosing = false;
@@ -119,6 +119,7 @@
 		if (typeof s.max_concurrent === 'number') maxConcurrent = s.max_concurrent;
         if (typeof s.speed_limit === 'string') speedLimit = s.speed_limit;
         if (typeof s.creator_name === 'string') creatorName = s.creator_name;
+		if (typeof s.compatible_video === 'boolean') compatibleVideo = s.compatible_video;
       }
     } catch {}
   });
@@ -143,6 +144,7 @@
       embed_metadata: embedMetadata,
 	  max_concurrent: maxConcurrent,
       speed_limit: speedLimit,
+	  compatible_video: compatibleVideo,
       write_info_json: writeInfoJson
     };
     localStorage.setItem('dvm_settings', JSON.stringify(payload));
@@ -306,7 +308,16 @@
                 </label>
               </div>
             </div>
-
+<div class="setting-row">
+  <div class="setting-info">
+    <span class="setting-label">Compatible video mode (H.264 / AAC)</span>
+    <span class="setting-desc">Prefer widely supported codecs instead of AV1/VP9</span>
+  </div>
+  <label class="chk-label">
+    <input type="checkbox" bind:checked={compatibleVideo} />
+    <span>Enable</span>
+  </label>
+</div>
             <div class="setting-row">
               <div class="setting-info">
                 <span class="setting-label">Preferred resolution</span>
