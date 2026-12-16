@@ -40,9 +40,10 @@
 * **Built-in Engine Manager:** Check status, install, or update **yt-dlp**, **FFmpeg**, and **aria2c** with a single click directly inside the app.
 * **Integrated `yt-dlp --help` Reference:** Browse your local `yt-dlp` binary documentation in a dedicated modal with instant keyword filtering and match highlighting.
 * **Real-time Logs Console:** Monitor live Rust backend operations in a terminal-style console featuring keyword filtering, log level selection (`DEBUG`, `INFO`, `WARN`, `ERROR`), `.log` file persistence, and one-click log clearing.
+### ⇄ Aria2c Engine in version 1.1
+16x Aria2c Acceleration: Automatically intercepts direct download links (.exe, .msi, .iso, .zip, .rar, .7z, .pdf, .mp4, .mkv, .mp3, etc.) as well as magnet: and .torrent links, splitting transfers into 16 simultaneous connections for maximum download speed.
 
 ---
-
 ## 📁 Binary & Application Data Paths
 
 DVM automatically manages external binaries and log files inside standard Windows user directories:
