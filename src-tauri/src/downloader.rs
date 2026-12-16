@@ -22,6 +22,7 @@ fn default_audio_lang() -> String {
 pub struct DownloadSettings {
     pub video: bool,
 	pub use_aria2c: Option<bool>,
+	pub compatible_video: Option<bool>,
     pub audio: bool,
     pub ffmpeg_merge: bool,
     pub embed_chapters: bool,
@@ -119,13 +120,23 @@ pub async fn start_media_download(
         let new_path = format!("{};{}", bin_dir.to_string_lossy(), current_path);
 
         let mut use_multistreams = false;
+        let is_compat = settings.compatible_video.unwrap_or(false);
+        let v_codec = if is_compat { "[vcodec^=avc1]" } else { "" };
+        let a_codec = if is_compat { "[acodec^=mp4a]" } else { "" };
+
         let effective_format = if !settings.video && settings.audio {
             match settings.audio_lang.as_str() {
-                "original" => "bestaudio/best".to_string(),
+                "original" => format!("bestaudio{0}/bestaudio/best", a_codec),
                 custom if custom != "it_en" && !custom.is_empty() => {
-                    format!("bestaudio[language={}]/bestaudio/best", custom)
+                    format!(
+                        "bestaudio{0}[language={1}]/bestaudio[language={1}]/bestaudio/best",
+                        a_codec, custom
+                    )
                 }
-                _ => "bestaudio[language=it]/bestaudio[language=en]/bestaudio/best".to_string(),
+                _ => format!(
+                    "bestaudio{0}[language=it]/bestaudio{0}[language=en]/bestaudio[language=it]/bestaudio[language=en]/bestaudio/best",
+                    a_codec
+                ),
             }
         } else {
             let h_filter = if format_id.contains("2160") {
@@ -150,28 +161,29 @@ pub async fn start_media_download(
 
             match settings.audio_lang.as_str() {
                 "original" => format!(
-                    "bestvideo{0}[protocol!=m3u8_native]+bestaudio/bestvideo{0}+bestaudio/best{0}/best",
-                    h_filter
+                    "bestvideo{0}{1}[protocol!=m3u8_native]+bestaudio{2}/bestvideo{0}[protocol!=m3u8_native]+bestaudio/bestvideo{0}+bestaudio/best{0}/best",
+                    h_filter, v_codec, a_codec
                 ),
                 "all" => {
                     use_multistreams = true;
                     format!(
-                        "bestvideo{0}[protocol!=m3u8_native]+mergeall[vcodec=none]/bestvideo{0}+bestaudio/best",
-                        h_filter
+                        "bestvideo{0}{1}[protocol!=m3u8_native]+mergeall[vcodec=none]/bestvideo{0}[protocol!=m3u8_native]+mergeall[vcodec=none]/bestvideo{0}+bestaudio/best",
+                        h_filter, v_codec
                     )
                 }
                 custom if custom != "it_en" && !custom.is_empty() => {
                     format!(
-                        "bestvideo{0}[protocol!=m3u8_native]+bestaudio[language={1}]/bestvideo{0}+bestaudio/best{0}/best",
-                        h_filter, custom
+                        "bestvideo{0}{1}[protocol!=m3u8_native]+bestaudio{2}[language={3}]/bestvideo{0}[protocol!=m3u8_native]+bestaudio[language={3}]/bestvideo{0}+bestaudio/best{0}/best",
+                        h_filter, v_codec, a_codec, custom
                     )
                 }
                 _ => format!(
-                    "bestvideo{0}[protocol!=m3u8_native]+bestaudio[language=it]/bestvideo{0}[protocol!=m3u8_native]+bestaudio[language=en]/bestvideo{0}[protocol!=m3u8_native]+bestaudio/best{0}/best",
-                    h_filter
+                    "bestvideo{0}{1}[protocol!=m3u8_native]+bestaudio{2}[language=it]/bestvideo{0}{1}[protocol!=m3u8_native]+bestaudio{2}[language=en]/bestvideo{0}[protocol!=m3u8_native]+bestaudio[language=it]/bestvideo{0}[protocol!=m3u8_native]+bestaudio[language=en]/bestvideo{0}+bestaudio/best{0}/best",
+                    h_filter, v_codec, a_codec
                 ),
             }
         };
+
 
         let tmpl = if settings.output_template.trim().is_empty() {
             "%(title)s.%(ext)s".to_string()
