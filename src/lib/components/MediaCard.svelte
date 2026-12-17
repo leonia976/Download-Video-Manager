@@ -304,15 +304,17 @@
           <span>{currentFormat?.label ?? 'Formats'}</span>
         </button>
 
-        <button type="button" class="ext-btn" class:active-info={showDescription} onclick={toggleDescription} title="Description">
+        <button type="button" class="ext-btn" class:active-info={showDescription} onclick={toggleDescription} title={t('card.desc_tip')}>
           <Info size={14} />
         </button>
-        <button type="button" class="ext-btn" onclick={copyUrl} title="Copy URL">
+        <button type="button" class="ext-btn" onclick={copyUrl} title={t('hist.copy_link')}>
           {#if copied}<Check size={14} color="#10b981" />{:else}<Copy size={14} />{/if}
         </button>
-        <button type="button" class="ext-btn" onclick={() => item?.webpage_url && openUrl(item.webpage_url)} title="Open in browser">
+        <button type="button" class="ext-btn" onclick={() => item?.webpage_url && openUrl(item.webpage_url)} title={t('pl.open_browser')}>
           <ExternalLink size={14} />
         </button>
+
+
         <button
           type="button"
           class="dl-btn"

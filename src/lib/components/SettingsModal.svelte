@@ -842,7 +842,7 @@
   }
 
   .modal {
-    width: 750px;
+    width: 790px;
     max-width: 94vw;
     height: 550px;
     max-height: 88vh;

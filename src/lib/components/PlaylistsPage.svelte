@@ -111,7 +111,7 @@
           <div class="info">
             <div class="top">
               <span class="name">{item.name}</span>
-              <span class="badge">{item.type}</span>
+              <span class="badge">{item.type === 'Playlist' ? t('pl.type_playlist') : t('pl.type_channel')}</span>
             </div>
             <div class="url" title={item.url}>{item.url}</div>
           </div>
