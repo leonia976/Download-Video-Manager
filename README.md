@@ -6,6 +6,7 @@
 
 ## 📸 Screenshots
 <img width="1188" height="850" alt="dvm_X6dKHc6RqG" src="https://github.com/user-attachments/assets/939d871d-8ff0-47bf-bc7c-a339283727c7" />
+<img width="1188" height="850" alt="dvm_rnz3YocYV6" src="https://github.com/user-attachments/assets/3ac8bf0c-db05-40bc-bd88-995270c0c507" />
 
 ---
 
