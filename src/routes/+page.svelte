@@ -36,35 +36,34 @@
     X,
     ClipboardPaste,
     RotateCcw,
-	ListVideo
+    ListVideo
   } from '@lucide/svelte';
 
   let detectedPlaylistType = $derived.by(() => {
-  const q = searchQuery.trim();
-  if (!q.startsWith('http')) return '';
+    const q = searchQuery.trim();
+    if (!q.startsWith('http')) return '';
 
-  const isRadio = /[?&]list=RD/i.test(q) || q.includes('start_radio=1');
-  if (isRadio) return 'Radio / Mix';
+    const isRadio = /[?&]list=RD/i.test(q) || q.includes('start_radio=1');
+    if (isRadio) return 'Radio / Mix';
 
-  if (q.includes('/playlist') || q.includes('/sets/') || q.includes('/album/')) {
-    return 'Playlist';
+    if (q.includes('/playlist') || q.includes('/sets/') || q.includes('/album/')) {
+      return 'Playlist';
+    }
+
+    if (/[?&]list=/i.test(q)) {
+      return 'Video in Playlist';
+    }
+
+    return '';
+  });
+
+  function isDirectAria2Url(q: string): boolean {
+    const clean = q.trim();
+    if (clean.startsWith('magnet:?')) return true;
+    if (!clean.startsWith('http://') && !clean.startsWith('https://')) return false;
+    const pathOnly = clean.split('?')[0].toLowerCase();
+    return /\.(mp4|mkv|webm|avi|mov|mp3|flac|wav|m4a|zip|rar|7z|iso|exe|msi|pdf|torrent)$/.test(pathOnly);
   }
-
-  if (/[?&]list=/i.test(q)) {
-    return 'Video in Playlist';
-  }
-
-  return '';
-});
-
-function isDirectAria2Url(q: string): boolean {
-  const clean = q.trim();
-  if (clean.startsWith('magnet:?')) return true;
-  if (!clean.startsWith('http://') && !clean.startsWith('https://')) return false;
-  const pathOnly = clean.split('?')[0].toLowerCase();
-  return /\.(mp4|mkv|webm|avi|mov|mp3|flac|wav|m4a|zip|rar|7z|iso|exe|msi|pdf|torrent)$/.test(pathOnly);
-}
-
 
   async function checkClipboardForUrl() {
     try {
@@ -98,8 +97,8 @@ function isDirectAria2Url(q: string): boolean {
   });
 
   let activeDownloadsCount = $derived(
-  downloads.filter((d) => ['downloading', 'merging', 'queued'].includes(d.status)).length
-);
+    downloads.filter((d) => ['downloading', 'merging', 'queued'].includes(d.status)).length
+  );
   let clipboardUrl = $state('');
   let lastSeenClipboard = '';
   let showHelp = $state(false);
@@ -142,13 +141,12 @@ function isDirectAria2Url(q: string): boolean {
   let totalSpeed = $derived(
     activeDownloads.find((d) => d.status === 'downloading')?.speed ?? '0.00 MB/s'
   );
-  
-function openYoutubePreview(id: string, title: string, url: string) {
-  previewVideoId = id;
-  previewTitle = title;
-  previewUrl = url;
-}
 
+  function openYoutubePreview(id: string, title: string, url: string) {
+    previewVideoId = id;
+    previewTitle = title;
+    previewUrl = url;
+  }
   async function confirmResetForm() {
     showResetConfirm = false;
     try {
@@ -156,6 +154,7 @@ function openYoutubePreview(id: string, title: string, url: string) {
     } catch {}
     window.location.reload();
   }
+
   let binaryTools = $state<BinaryTool[]>([
     {
       id: 'yt-dlp',
@@ -222,33 +221,34 @@ function openYoutubePreview(id: string, title: string, url: string) {
       path: ''
     }
   ]);
-function handleDownloadSniffedStream(stream: SniffedStream) {
-  queueDownload(
-    {
-      id: `sniff-${Date.now()}`,
-      title: stream.title || 'Stream Web',
-      webpage_url: stream.url, 
-      thumbnail: '',
-      duration: '',
-      uploader: 'Web Sniffer',
-      formats: [{ format_id: 'best', label: stream.streamType, ext: 'mp4', size_str: '' }]
-    },
-    { format_id: 'best', label: stream.streamType, ext: 'mp4', size_str: '' }
-  );
-}
 
+  function handleDownloadSniffedStream(stream: SniffedStream) {
+    queueDownload(
+      {
+        id: `sniff-${Date.now()}`,
+        title: stream.title || 'Stream Web',
+        webpage_url: stream.url,
+        thumbnail: '',
+        duration: '',
+        uploader: 'Web Sniffer',
+        formats: [{ format_id: 'best', label: stream.streamType, ext: 'mp4', size_str: '' }]
+      },
+      { format_id: 'best', label: stream.streamType, ext: 'mp4', size_str: '' }
+    );
+  }
 
   async function syncHistory(updated: HistoryEntry[]) {
     historyEntries = updated;
     await invoke('save_download_history', { entries: updated });
   }
+
   onMount(() => {
     let unlistenDownload: (() => void) | undefined;
     let unlistenTaskLog: (() => void) | undefined;
 
     (async () => {
       try {
-	  await i18n.init();
+        await i18n.init();
         downloadPath = await invoke<string>('get_default_download_dir');
         const savedDir = localStorage.getItem('dvm_download_dir');
         if (savedDir) downloadPath = savedDir;
@@ -304,8 +304,6 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
             }
           }
         );
-
-
         unlistenDownload = await listen<{
           task_id: string;
           status: 'downloading' | 'paused' | 'merging' | 'completed' | 'error';
@@ -329,7 +327,7 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
           if (p.error !== undefined) target.error = p.error;
 
           if (p.status === 'completed') {
-            triggerSuccessToast('Download completed');
+            triggerSuccessToast(t('dl.toast_completed'));
             if (!historyEntries.some((h) => h.id === target.taskId)) {
               const newEntry: HistoryEntry = {
                 id: target.taskId,
@@ -377,7 +375,6 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
     };
   });
 
-
   async function handleSearch() {
     if (!searchQuery.trim() || isExtracting) return;
 
@@ -396,7 +393,7 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
         formatLabel: 'ARIA2C (16x)',
         status: 'downloading',
         progress: 0,
-        speed: 'Starting...',
+        speed: t('dl.starting'),
         eta: '--:--',
         sizeStr: ''
       };
@@ -430,7 +427,7 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
         (it, idx, arr) => arr.findIndex((x) => x.id === it.id) === idx
       );
 
-       const isDirectUrl =
+      const isDirectUrl =
         searchQuery.trim().startsWith('http://') || searchQuery.trim().startsWith('https://');
 
       if (isDirectUrl) {
@@ -470,15 +467,13 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
       isExtracting = false;
     }
   }
+  function exploreSavedUrl(url: string) {
+    searchQuery = url;
+    searchType = 'playlist';
+    activeSidebar = 'search';
+    handleSearch();
+  }
 
-
-
-function exploreSavedUrl(url: string) {
-  searchQuery = url;
-  searchType = 'playlist';
-  activeSidebar = 'search';
-  handleSearch();
-}
   function toggleSelectAll() {
     const nextState = !allSelected;
     const updated: Record<string, boolean> = {};
@@ -537,7 +532,7 @@ function exploreSavedUrl(url: string) {
     const ariaEnabled = binaryTools.find((t) => t.id === 'aria2c')?.enabled ?? false;
     downloads = downloads.map((d) =>
       d.taskId === task.taskId
-        ? { ...d, status: 'downloading', speed: 'Start...', error: undefined }
+        ? { ...d, status: 'downloading', speed: t('dl.starting'), error: undefined }
         : d
     );
 
@@ -564,8 +559,6 @@ function exploreSavedUrl(url: string) {
     });
   }
 
-
-
   async function queueDownload(
     item: MediaItem,
     format: VideoFormatOption,
@@ -589,7 +582,7 @@ function exploreSavedUrl(url: string) {
         formatLabel: format.label,
         status: 'queued',
         progress: 0,
-        speed: 'In queue...',
+        speed: t('dl.in_queue'),
         eta: '--:--',
         sizeStr: format.filesize_mb
           ? format.filesize_mb >= 1024
@@ -623,8 +616,6 @@ function exploreSavedUrl(url: string) {
       });
     }
   });
-
-
   $effect(() => {
     const unlistenPromise = listen<LogEntry>('app-log', (e) => {
       appLogs = [...appLogs, e.payload];
@@ -633,11 +624,11 @@ function exploreSavedUrl(url: string) {
       unlistenPromise.then((fn) => fn());
     };
   });
-  
+
   async function pauseDownload(task: DownloadTask) {
     if (task.status === 'queued') {
       downloads = downloads.map((d) =>
-        d.taskId === task.taskId ? { ...d, status: 'paused', speed: 'Paused' } : d
+        d.taskId === task.taskId ? { ...d, status: 'paused', speed: t('dl.paused') } : d
       );
       return;
     }
@@ -647,11 +638,10 @@ function exploreSavedUrl(url: string) {
   async function resumeDownload(task: DownloadTask) {
     downloads = downloads.map((d) =>
       d.taskId === task.taskId
-        ? { ...d, status: 'queued', speed: 'In queue...', error: undefined }
+        ? { ...d, status: 'queued', speed: t('dl.in_queue'), error: undefined }
         : d
     );
   }
-
 
   async function cancelDownload(task: DownloadTask) {
     await invoke('pause_or_cancel_download', { taskId: task.taskId, action: 'cancel' });
@@ -689,7 +679,7 @@ function exploreSavedUrl(url: string) {
         directory: true,
         multiple: false,
         defaultPath: downloadPath || undefined,
-        title: 'Select download folder'
+        title: t('dl.folder_choose')
       });
       if (typeof selected === 'string' && selected.trim().length > 0) {
         downloadPath = selected;
@@ -741,17 +731,16 @@ function exploreSavedUrl(url: string) {
     }
   }
 </script>
+
 <div class="app-shell">
   <TitleBar />
   <div class="main-body">
-<Sidebar
-  activeTab={activeSidebar}
-  onSelect={handleSidebarSelect}
-  {activeDownloadsCount}
-  historyCount={historyEntries.length}
-/>
-
-
+    <Sidebar
+      activeTab={activeSidebar}
+      onSelect={handleSidebarSelect}
+      {activeDownloadsCount}
+      historyCount={historyEntries.length}
+    />
 
     <main class="workspace">
       {#if activeSidebar === 'search'}
@@ -766,30 +755,29 @@ function exploreSavedUrl(url: string) {
                 onkeydown={(e) => e.key === 'Enter' && handleSearch()}
                 placeholder=" "
               />
-<label for="main-search-input" class="floating-label">
-  {t('search.placeholder')}
-</label>
+              <label for="main-search-input" class="floating-label">
+                {t('search.placeholder')}
+              </label>
             </div>
             {#if searchQuery}
-			{#if detectedPlaylistType}
-  <span class="playlist-pill" title="Playlist or Radio URL detected">
-    <ListVideo size={12} />
-    <span>{detectedPlaylistType}</span>
-  </span>
-{/if}
+              {#if detectedPlaylistType}
+                <span class="playlist-pill" title={t('search.playlist_detected')}>
+                  <ListVideo size={12} />
+                  <span>{detectedPlaylistType}</span>
+                </span>
+              {/if}
               <button
                 type="button"
                 class="clear-clip-btn"
                 onclick={() => (searchQuery = '')}
-                title="Clear search"
+                title={t('search.clear_search')}
               >
                 <X size={13} />
               </button>
             {/if}
           </div>
-
           <div class="select-wrap">
-            <select bind:value={searchEngine} title="YouTube Results">
+            <select bind:value={searchEngine} title={t('search.yt_results')}>
               <option value="ytsearch12">12</option>
               <option value="ytsearch25">25</option>
               <option value="ytsearch50">50</option>
@@ -798,17 +786,17 @@ function exploreSavedUrl(url: string) {
             <ChevronDown size={14} class="chevron" />
           </div>
 
-          <div class="clip-wrap" title="Optional time trim (e.g. 01:20 to 03:45)">
+          <div class="clip-wrap" title={t('search.trim_tip')}>
             <input
               type="text"
               bind:value={clipStart}
-              placeholder="Start 00:00"
+              placeholder={t('search.trim_start')}
             />
             <span class="clip-sep">-</span>
             <input
               type="text"
               bind:value={clipEnd}
-              placeholder="End 00:00"
+              placeholder={t('search.trim_end')}
             />
             {#if clipStart || clipEnd}
               <button
@@ -818,7 +806,7 @@ function exploreSavedUrl(url: string) {
                   clipStart = '';
                   clipEnd = '';
                 }}
-                title="Clear trim times"
+                title={t('search.clear_trim')}
               >
                 <X size={12} />
               </button>
@@ -843,28 +831,25 @@ function exploreSavedUrl(url: string) {
                 handleSearch();
               }}
             >
-              Analyze
+              {t('search.analyze_btn')}
             </button>
             <button
               type="button"
               class="clear-clip-btn"
               onclick={() => (clipboardUrl = '')}
-              title="Ignore"
+              title={t('search.ignore_btn')}
             >
               <X size={13} />
             </button>
           </div>
         {/if}
 
-
         <div class="list-area results-list">
-
           {#if isExtracting}
-<div class="center-msg">
-  <span class="dots-loader"><i></i><i></i><i></i></span>
-  <span>{t('search.extracting')}</span>
-</div>
-
+            <div class="center-msg">
+              <span class="dots-loader"><i></i><i></i><i></i></span>
+              <span>{t('search.extracting')}</span>
+            </div>
           {/if}
 
           {#if extractError}
@@ -873,20 +858,18 @@ function exploreSavedUrl(url: string) {
 
           {#if searchResults.length > 0}
             {#each searchResults as item, i (`${item.id}-${i}`)}
-<MediaCard
-  {item}
-  playlistIndex={searchResults.length > 1 && /[?&]list=/i.test(searchQuery) ? i + 1 : undefined}
-  bind:selected={() => !!selectedIds[item.id], (v) => (selectedIds[item.id] = v)}
-  bind:selectedFormat={chosenFormats[item.id]}
-  onPreview={(id, title, url) => {
-    previewVideoId = id;
-    previewTitle = title;
-    previewUrl = url;
-  }}
-  onDownload={queueDownload}
-/>
-
-
+              <MediaCard
+                {item}
+                playlistIndex={searchResults.length > 1 && /[?&]list=/i.test(searchQuery) ? i + 1 : undefined}
+                bind:selected={() => !!selectedIds[item.id], (v) => (selectedIds[item.id] = v)}
+                bind:selectedFormat={chosenFormats[item.id]}
+                onPreview={(id, title, url) => {
+                  previewVideoId = id;
+                  previewTitle = title;
+                  previewUrl = url;
+                }}
+                onDownload={queueDownload}
+              />
             {/each}
           {:else if !isExtracting}
             <div class="center-msg muted">
@@ -894,7 +877,6 @@ function exploreSavedUrl(url: string) {
             </div>
           {/if}
         </div>
-
 
         {#if searchResults.length > 0}
           <div class="multi-bar">
@@ -937,30 +919,28 @@ function exploreSavedUrl(url: string) {
               readonly
               value={downloadPath}
               onclick={pickDownloadFolder}
-              title="Click to change folder"
+              title={t('dl.folder_change')}
               style="cursor: pointer;"
             />
             <button class="folder-btn" onclick={pickDownloadFolder} title={t('dl.folder_choose')}>
-
               <FolderSearch size={15} color="#4b5563" />
             </button>
-            <button class="folder-btn" onclick={openDownloadFolder} title="Open in File Explorer">
+            <button class="folder-btn" onclick={openDownloadFolder} title={t('dl.folder_open')}>
               <FolderOpen size={15} color="#00aeec" />
             </button>
           </div>
 
-
           {#if activeDownloads.length > 0}
             <div class="bulk-actions">
-              <button class="bulk-btn" onclick={pauseAllDownloads} title="Pause everything">
+              <button class="bulk-btn" onclick={pauseAllDownloads} title={t('dl.pause_all_tip')}>
                 <Pause size={13} />
                 <span>{t('dl.pause_all')}</span>
               </button>
-              <button class="bulk-btn resume" onclick={resumeAllDownloads} title="Record everything">
+              <button class="bulk-btn resume" onclick={resumeAllDownloads} title={t('dl.resume_all_tip')}>
                 <Play size={13} />
                 <span>{t('dl.resume_all')}</span>
               </button>
-              <button class="bulk-btn cancel" onclick={cancelAllDownloads} title="Cancel all">
+              <button class="bulk-btn cancel" onclick={cancelAllDownloads} title={t('dl.cancel_all_tip')}>
                 <XCircle size={13} />
                 <span>{t('dl.cancel_all')}</span>
               </button>
@@ -1014,8 +994,6 @@ function exploreSavedUrl(url: string) {
           </button>
         </div>
 
-
-
       {:else if activeSidebar === 'history'}
         <HistoryPage
           bind:entries={historyEntries}
@@ -1040,10 +1018,10 @@ function exploreSavedUrl(url: string) {
   <SettingsModal bind:open={showSettings} onOpenTools={() => (showTools = true)} />
   <YtdlpHelpModal bind:open={showHelp} />
   <LogsModal bind:open={showLogs} bind:logs={appLogs} bind:writeFileLog />
-   <ToolsSetupModal bind:open={showToolsSetup} bind:tools={binaryTools} />
+  <ToolsSetupModal bind:open={showToolsSetup} bind:tools={binaryTools} />
   <YoutubePreviewModal bind:videoId={previewVideoId} title={previewTitle} url={previewUrl} />
-  
-    {#if successToast}
+
+  {#if successToast}
     <div class="success-toast">
       <span class="check-circle">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
@@ -1054,33 +1032,35 @@ function exploreSavedUrl(url: string) {
     </div>
   {/if}
 </div>
-  
-  {#if showResetConfirm}
+
+{#if showResetConfirm}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="confirm-backdrop" onclick={() => (showResetConfirm = false)}>
     <div class="confirm-box" onclick={(e) => e.stopPropagation()}>
-      <h4>Reset search form?</h4>
-      <p>All search fields, trim times, and current results will be cleared.</p>
+      <h4>{t('reset.title')}</h4>
+      <p>{t('reset.desc')}</p>
       <div class="confirm-actions">
         <button type="button" class="btn-no" onclick={() => (showResetConfirm = false)}>
-          No
+          {t('reset.no')}
         </button>
         <button type="button" class="btn-yes" onclick={confirmResetForm}>
-          Yes, reset
+          {t('reset.yes')}
         </button>
       </div>
     </div>
   </div>
 {/if}
-  <ToolsPage
-    bind:open={showTools}
-    bind:tools={binaryTools}
-    onOpenSetup={() => {
-      showTools = false;
-      showToolsSetup = true;
-    }}
-  />
+
+<ToolsPage
+  bind:open={showTools}
+  bind:tools={binaryTools}
+  onOpenSetup={() => {
+    showTools = false;
+    showToolsSetup = true;
+  }}
+/>
+
 <style>
 .clear-clip-btn {
   background: none;
