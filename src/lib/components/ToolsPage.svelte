@@ -180,11 +180,12 @@
               <div class="tool-top">
                 <span class="tool-name">{tool.name}</span>
                 {#if tool.badge}
-                  <span class="badge">{tool.badge}</span>
+                  <span class="badge">{t(`tools.badge.${tool.badge.toLowerCase()}`)}</span>
                 {/if}
                 <span class="version">{tool.version}</span>
               </div>
-              <div class="tool-role">{tool.role}</div>
+              <div class="tool-role">{t(`tools.role.${tool.id}`)}</div>
+
               {#if tool.path}
                 <div class="tool-path" title={tool.path}>{tool.path}</div>
               {/if}
