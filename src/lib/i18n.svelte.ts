@@ -137,7 +137,14 @@ export const defaultEnglishStrings: Record<string, string> = {
   'sniffer.empty_idle': 'Enter the URL of a page containing an embedded video and press Start Sniffer.',
   'sniffer.copy_url': 'Copy direct URL',
   'sniffer.auto_max': 'Auto (Max)',
-
+  'tools.badge.required': 'REQUIRED',
+  'tools.badge.essential': 'ESSENTIAL',
+  'tools.role.yt-dlp': 'Main extraction and download engine',
+  'tools.role.ffmpeg': 'Audio/video muxing and conversion',
+  'tools.role.ffprobe': 'Analysis of multimedia streams and metadata',
+  'tools.role.aria2c': 'Multi-connection accelerated download',
+  'tools.role.deno': 'JavaScript runtime for extracting web challenges',
+  'tools.role.atomicparsley': 'Writing tags and covers on MP4/M4A',
   // Settings Modal
   'settings.title': 'Settings',
   'settings.tab.general': 'General',
