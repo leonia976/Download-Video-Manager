@@ -124,7 +124,9 @@ pub async fn start_media_download(
         let v_codec = if is_compat { "[vcodec^=avc1]" } else { "" };
         let a_codec = if is_compat { "[acodec^=mp4a]" } else { "" };
 
-        let effective_format = if !settings.video && settings.audio {
+        let is_mp3_preset = format_id.starts_with("mp3_");
+
+        let effective_format = if (!settings.video && settings.audio) || is_mp3_preset {
             match settings.audio_lang.as_str() {
                 "original" => format!("bestaudio{0}/bestaudio/best", a_codec),
                 custom if custom != "it_en" && !custom.is_empty() => {
@@ -185,6 +187,7 @@ pub async fn start_media_download(
         };
 
 
+
         let tmpl = if settings.output_template.trim().is_empty() {
             "%(title)s.%(ext)s".to_string()
         } else {
@@ -238,7 +241,20 @@ pub async fn start_media_download(
             args.push("--audio-multistreams".to_string());
         }
 
-        if !settings.video && settings.audio {
+        if is_mp3_preset {
+            let bitrate = match format_id.as_str() {
+                "mp3_320" => "320K",
+                "mp3_256" => "256K",
+                "mp3_192" => "192K",
+                "mp3_128" => "128K",
+                _ => "192K",
+            };
+            args.push("-x".to_string());
+            args.push("--audio-format".to_string());
+            args.push("mp3".to_string());
+            args.push("--audio-quality".to_string());
+            args.push(bitrate.to_string());
+        } else if !settings.video && settings.audio {
             args.push("-x".to_string());
             if settings.container == "mp3" || settings.container == "m4a" {
                 args.push("--audio-format".to_string());

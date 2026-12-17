@@ -22,7 +22,7 @@
   $effect(() => {
     getVersion()
       .then((v) => (appVersion = v))
-      .catch(() => (appVersion = '1.1.0'));
+      .catch(() => (appVersion = '1.2.0'));
 
     loadCreator();
     window.addEventListener('storage', loadCreator);

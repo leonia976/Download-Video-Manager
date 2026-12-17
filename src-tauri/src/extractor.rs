@@ -1,6 +1,7 @@
 use crate::tools::get_ytdlp_path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::process::{Command, Stdio};
 use tauri::AppHandle;
 
@@ -13,6 +14,29 @@ pub struct VideoFormatOption {
     pub label: String,
     pub ext: String,
     pub filesize_mb: Option<f64>,
+    pub resolution: Option<String>,
+    pub fps: Option<u64>,
+    pub vcodec: Option<String>,
+    pub is_hdr: bool,
+    pub is_best: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct AudioTrackOption {
+    pub format_id: String,
+    pub lang: String,
+    pub lang_label: String,
+    pub abr: u64,
+    pub codec: String,
+    pub filesize_mb: Option<f64>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct SubtitleOption {
+    pub lang: String,
+    pub name: String,
+    pub ext: String,
+    pub is_auto: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -26,6 +50,8 @@ pub struct MediaItem {
     pub extractor: String,
     pub description: Option<String>,
     pub formats: Vec<VideoFormatOption>,
+    pub audio_tracks: Vec<AudioTrackOption>,
+    pub subtitles: Vec<SubtitleOption>,
 }
 
 fn format_duration(secs: f64) -> String {
@@ -40,59 +66,106 @@ fn format_duration(secs: f64) -> String {
     }
 }
 
+fn mp3_preset_formats() -> Vec<VideoFormatOption> {
+    ["320", "256", "192", "128"]
+        .iter()
+        .map(|&kbps| VideoFormatOption {
+            format_id: format!("mp3_{}", kbps),
+            label: format!("MP3 Audio • {} kbps", kbps),
+            ext: "mp3".into(),
+            filesize_mb: None,
+            resolution: Some(format!("{}kbps", kbps)),
+            fps: None,
+            vcodec: Some("MP3".into()),
+            is_hdr: false,
+            is_best: kbps == "320",
+        })
+        .collect()
+}
+
 fn default_formats() -> Vec<VideoFormatOption> {
-    vec![
+    let mut list = vec![
         VideoFormatOption {
             format_id: "bestvideo+bestaudio/best".into(),
             label: "Best Quality (Video-Audio)".into(),
             ext: "mp4".into(),
             filesize_mb: None,
+            resolution: Some("BEST".into()),
+            fps: None,
+            vcodec: None,
+            is_hdr: false,
+            is_best: true,
         },
         VideoFormatOption {
             format_id: "bestvideo[height<=1080]+bestaudio/best[height<=1080]".into(),
             label: "1080p Full HD".into(),
             ext: "mp4".into(),
             filesize_mb: None,
+            resolution: Some("1080P".into()),
+            fps: Some(30),
+            vcodec: None,
+            is_hdr: false,
+            is_best: false,
         },
         VideoFormatOption {
             format_id: "bestvideo[height<=720]+bestaudio/best[height<=720]".into(),
             label: "720p HD".into(),
             ext: "mp4".into(),
             filesize_mb: None,
+            resolution: Some("720P".into()),
+            fps: Some(30),
+            vcodec: None,
+            is_hdr: false,
+            is_best: false,
         },
         VideoFormatOption {
             format_id: "bestvideo[height<=480]+bestaudio/best[height<=480]".into(),
             label: "480p SD".into(),
             ext: "mp4".into(),
             filesize_mb: None,
+            resolution: Some("480P".into()),
+            fps: Some(30),
+            vcodec: None,
+            is_hdr: false,
+            is_best: false,
         },
         VideoFormatOption {
             format_id: "bestvideo[height<=360]+bestaudio/best[height<=360]".into(),
             label: "360p".into(),
             ext: "mp4".into(),
             filesize_mb: None,
+            resolution: Some("360P".into()),
+            fps: Some(30),
+            vcodec: None,
+            is_hdr: false,
+            is_best: false,
         },
         VideoFormatOption {
             format_id: "bestvideo[height<=240]+bestaudio/best[height<=240]".into(),
             label: "240p".into(),
             ext: "mp4".into(),
             filesize_mb: None,
+            resolution: Some("240P".into()),
+            fps: Some(30),
+            vcodec: None,
+            is_hdr: false,
+            is_best: false,
         },
         VideoFormatOption {
             format_id: "bestvideo[height<=144]+bestaudio/best[height<=144]".into(),
             label: "144p".into(),
             ext: "mp4".into(),
             filesize_mb: None,
+            resolution: Some("144P".into()),
+            fps: Some(30),
+            vcodec: None,
+            is_hdr: false,
+            is_best: false,
         },
-        VideoFormatOption {
-            format_id: "bestaudio/best".into(),
-            label: "Only Audio (M4A / MP3)".into(),
-            ext: "m4a".into(),
-            filesize_mb: None,
-        },
-    ]
+    ];
+    list.extend(mp3_preset_formats());
+    list
 }
-
 async fn fetch_og_image(page_url: &str) -> Option<String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(4))
@@ -123,6 +196,7 @@ async fn fetch_og_image(page_url: &str) -> Option<String> {
     }
     None
 }
+
 fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
     let id = v["id"].as_str().unwrap_or("unknown").to_string();
     let title = v["title"].as_str().unwrap_or("Unknown title").to_string();
@@ -156,7 +230,8 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
         .filter(|s| !s.is_empty())
         .map(|s| s.chars().take(1500).collect::<String>());
 
-    let mut formats = default_formats();
+    let mut video_formats: Vec<VideoFormatOption> = Vec::new();
+    let mut audio_tracks: Vec<AudioTrackOption> = Vec::new();
 
     if let Some(raw_formats) = v["formats"].as_array() {
         for f in raw_formats.iter().rev() {
@@ -165,23 +240,44 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
             let height = f["height"].as_u64().unwrap_or(0);
             let ext = f["ext"].as_str().unwrap_or("mp4").to_string();
             let fid = f["format_id"].as_str().unwrap_or("").to_string();
+            let size_mb = f["filesize"]
+                .as_f64()
+                .or_else(|| f["filesize_approx"].as_f64())
+                .map(|b| (b / 1_048_576.0 * 10.0).round() / 10.0);
 
             if vcodec != "none" && height >= 144 && !fid.is_empty() {
                 let fps = f["fps"].as_f64().unwrap_or(30.0).round() as u64;
-                let size_mb = f["filesize"]
-                    .as_f64()
-                    .or_else(|| f["filesize_approx"].as_f64())
-                    .map(|b| (b / 1_048_576.0 * 10.0).round() / 10.0);
+                let dynamic_range = f["dynamic_range"].as_str().unwrap_or("SDR");
+                let is_hdr = dynamic_range.to_uppercase().contains("HDR")
+                    || f["format_note"].as_str().unwrap_or("").to_uppercase().contains("HDR");
+
+                let codec_tag = if vcodec.starts_with("av01") {
+                    "AV1"
+                } else if vcodec.starts_with("vp9") || vcodec.starts_with("vp09") {
+                    "VP9"
+                } else if vcodec.starts_with("avc1") || vcodec.starts_with("h264") {
+                    "H.264"
+                } else {
+                    ""
+                };
+
+                let res_label = format!("{}P", height);
+                let mut tags = Vec::new();
+                if fps > 30 {
+                    tags.push(format!("{}fps", fps));
+                }
+                if is_hdr {
+                    tags.push("HDR".to_string());
+                }
+                if !codec_tag.is_empty() {
+                    tags.push(codec_tag.to_string());
+                }
+                tags.push(ext.to_uppercase());
 
                 let label = if acodec == "none" {
-                    format!(
-                        "{}p{} ({}) + Audio",
-                        height,
-                        if fps > 30 { format!(" {}fps", fps) } else { "".into() },
-                        ext.to_uppercase()
-                    )
+                    format!("{}p [{}] + Audio", height, tags.join(" • "))
                 } else {
-                    format!("{}p ({})", height, ext.to_uppercase())
+                    format!("{}p [{}]", height, tags.join(" • "))
                 };
 
                 let full_fid = if acodec == "none" {
@@ -190,17 +286,79 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
                     fid
                 };
 
-                if !formats.iter().any(|existing| existing.label == label) {
-                    formats.push(VideoFormatOption {
+                if !video_formats.iter().any(|existing| existing.label == label) {
+                    let is_best = video_formats.is_empty();
+                    video_formats.push(VideoFormatOption {
                         format_id: full_fid,
                         label,
                         ext,
+                        filesize_mb: size_mb,
+                        resolution: Some(res_label),
+                        fps: Some(fps),
+                        vcodec: if codec_tag.is_empty() { None } else { Some(codec_tag.to_string()) },
+                        is_hdr,
+                        is_best,
+                    });
+                }
+            } else if vcodec == "none" && acodec != "none" && !fid.is_empty() {
+                let abr = f["abr"].as_f64().or_else(|| f["tbr"].as_f64()).unwrap_or(128.0).round() as u64;
+                let lang = f["language"].as_str().unwrap_or("orig").to_string();
+                let lang_label = lang.to_uppercase();
+                let codec_clean = if acodec.contains("opus") {
+                    "opus".to_string()
+                } else if acodec.contains("mp4a") {
+                    "m4a".to_string()
+                } else {
+                    ext.clone()
+                };
+
+                if !audio_tracks.iter().any(|a| a.lang == lang && a.abr == abr && a.codec == codec_clean) {
+                    audio_tracks.push(AudioTrackOption {
+                        format_id: fid,
+                        lang,
+                        lang_label,
+                        abr,
+                        codec: codec_clean,
                         filesize_mb: size_mb,
                     });
                 }
             }
         }
     }
+    let mut formats = if video_formats.is_empty() {
+        default_formats()
+    } else {
+        video_formats.extend(mp3_preset_formats());
+        video_formats
+    };
+
+ let mut subs_map: BTreeMap<String, SubtitleOption> = BTreeMap::new();
+ for field in ["subtitles", "automatic_captions"] {
+     let is_auto = field == "automatic_captions";
+     if let Some(obj) = v[field].as_object() {
+         for (lang_code, entries) in obj {
+             if lang_code == "live_chat" || subs_map.contains_key(lang_code) {
+                 continue;
+             }
+             let name = entries
+                 .as_array()
+                 .and_then(|arr| arr.first())
+                 .and_then(|item| item["name"].as_str())
+                 .unwrap_or(lang_code)
+                 .to_string();
+             subs_map.insert(
+                 lang_code.clone(),
+                 SubtitleOption {
+                     lang: lang_code.clone(),
+                     name,
+                     ext: "srt".into(),
+                     is_auto,
+                 },
+             );
+         }
+     }
+ }
+    let subtitles: Vec<SubtitleOption> = subs_map.into_values().collect();
 
     MediaItem {
         id,
@@ -211,7 +369,9 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
         webpage_url,
         extractor,
         description,
-        formats,
+        formats: std::mem::take(&mut formats),
+        audio_tracks,
+        subtitles,
     }
 }
 
@@ -348,6 +508,8 @@ pub async fn extract_media_info(
                                 .filter(|s| !s.is_empty())
                                 .map(|s| s.chars().take(1500).collect()),
                             formats: default_formats(),
+                            audio_tracks: Vec::new(),
+                            subtitles: Vec::new(),
                         });
                     }
                     if !list.is_empty() {
@@ -412,6 +574,7 @@ pub async fn extract_media_info(
 
     Ok(vec![item])
 }
+
 
 #[tauri::command]
 pub async fn fetch_video_formats(app: AppHandle, url: String) -> Result<Vec<VideoFormatOption>, String> {

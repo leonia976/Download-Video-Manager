@@ -3,8 +3,19 @@
   import { invoke } from '@tauri-apps/api/core';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import {
-    Download, User, Copy, PlaySquare, Check,
-    ChevronDown, ExternalLink, Play, Info
+    Download,
+    User,
+    Copy,
+    PlaySquare,
+    Check,
+    ExternalLink,
+    Play,
+    Info,
+    Film,
+    Music,
+    FileAudio,
+    Captions,
+    SlidersHorizontal
   } from '@lucide/svelte';
 
   export interface VideoFormatOption {
@@ -12,7 +23,28 @@
     label: string;
     ext: string;
     filesize_mb?: number | null;
+    resolution?: string | null;
+    fps?: number | null;
+    vcodec?: string | null;
+    is_hdr?: boolean;
+    is_best?: boolean;
   }
+
+  export interface AudioTrackOption {
+    format_id: string;
+    lang: string;
+    lang_label: string;
+    abr: number;
+    codec: string;
+    filesize_mb?: number | null;
+  }
+
+export interface SubtitleOption {
+  lang: string;
+  name: string;
+  ext: string;
+  is_auto?: boolean;
+}
 
   export interface MediaItem {
     id: string;
@@ -24,19 +56,16 @@
     extractor: string;
     description?: string | null;
     formats: VideoFormatOption[];
+    audio_tracks?: AudioTrackOption[];
+    subtitles?: SubtitleOption[];
   }
-
-  let showDescription = $state(false);
-  let loadedDescription = $state('');
-  let isLoadingDesc = $state(false);
-  let copied = $state(false);
-  let imgFailed = $state(false);
 
   let {
     item,
     selected = $bindable(),
     selectedFormat = $bindable(),
     playlistIndex,
+    autoExpandFormats = false,
     onDownload,
     onFormatChange,
     onPreview
@@ -45,60 +74,77 @@
     selected?: boolean;
     selectedFormat?: VideoFormatOption;
     playlistIndex?: number;
-    onDownload: (item: MediaItem, format: VideoFormatOption) => void;
+    autoExpandFormats?: boolean;
+    onDownload: (item: MediaItem, format: VideoFormatOption, selectedSubs?: string[]) => void;
     onFormatChange?: (id: string, format: VideoFormatOption) => void;
     onPreview?: (videoId: string, title: string, url: string) => void;
   } = $props();
 
-  let availableFormats = $state<VideoFormatOption[]>([]);
+  let showDescription = $state(false);
+  let loadedDescription = $state('');
+  let isLoadingDesc = $state(false);
+  let copied = $state(false);
+  let imgFailed = $state(false);
+
+  let showFormatsPanel = $state(false);
+  let activeFormatTab = $state<'video' | 'audio' | 'mp3' | 'subtitles'>('video');
   let selectedFormatId = $state('');
+  let selectedAudioLang = $state('all');
+  let selectedSubs = $state<Record<string, boolean>>({});
+  let availableFormats = $state<VideoFormatOption[]>([]);
   let formatsLoaded = false;
 
-  function getYoutubeEmbedId(url: string): string | null {
-    const m = url.match(/(?:v=|youtu\.be\/|\/shorts\/)([a-zA-Z0-9_-]{11})/);
-    return m ? m[1] : null;
-  }
+  let videoOptions = $derived(availableFormats.filter((f) => !f.format_id.startsWith('mp3_')));
+  let mp3Options = $derived(availableFormats.filter((f) => f.format_id.startsWith('mp3_')));
+  let audioOptions = $derived(item.audio_tracks ?? []);
+  let subtitleOptions = $derived(item.subtitles ?? []);
 
-  let ytEmbedId = $derived(getYoutubeEmbedId(item.webpage_url));
+  let availableAudioLangs = $derived.by(() => {
+    const map = new Map<string, string>();
+    for (const a of audioOptions) {
+      if (!map.has(a.lang)) map.set(a.lang, a.lang_label || a.lang.toUpperCase());
+    }
+    return Array.from(map.entries()).map(([code, label]) => ({ code, label }));
+  });
+
+  let filteredAudioOptions = $derived(
+    selectedAudioLang === 'all'
+      ? audioOptions
+      : audioOptions.filter((a) => a.lang === selectedAudioLang)
+  );
+
+  let ytEmbedId = $derived.by(() => {
+    const m = item.webpage_url.match(/(?:v=|youtu\.be\/|\/shorts\/)([a-zA-Z0-9_-]{11})/);
+    return m ? m[1] : null;
+  });
 
   function pickPreferredFormat(formats: VideoFormatOption[]): string {
-    if (!formats || formats.length === 0) return 'bestvideo+bestaudio/best';
+    const vids = formats.filter((f) => !f.format_id.startsWith('mp3_'));
+    if (vids.length === 0) return formats[0]?.format_id ?? 'bestvideo+bestaudio/best';
     try {
       const raw = localStorage.getItem('dvm_settings');
       if (raw) {
         const s = JSON.parse(raw);
-        if (!s.video && s.audio) {
-          const audioFmt = formats.find((f) => f.format_id.includes('bestaudio'));
-          if (audioFmt) return audioFmt.format_id;
-        }
         const pref: string = s.preferred_resolution ?? '';
-        const resMatch = pref.match(/\d+p/);
+        const resMatch = pref.match(/\d+p/i);
         if (resMatch) {
-          const targetRes = resMatch[0];
-          const found = formats.find((f) => f.label.includes(targetRes));
+          const target = resMatch[0].toUpperCase();
+          const found = vids.find((f) => (f.resolution || f.label).toUpperCase().includes(target));
           if (found) return found.format_id;
         }
       }
     } catch {}
-    return formats[0].format_id;
-  }
-
-  async function copyUrl() {
-    if (!item?.webpage_url) return;
-    await navigator.clipboard.writeText(item.webpage_url);
-    copied = true;
-    setTimeout(() => (copied = false), 1500);
+    return vids[0].format_id;
   }
 
   function loadDetailedFormats() {
     if (formatsLoaded || !item?.webpage_url) return;
     formatsLoaded = true;
-
     invoke<VideoFormatOption[]>('fetch_video_formats', { url: item.webpage_url })
       .then((detailed) => {
         if (detailed && detailed.length > 0) {
           availableFormats = detailed;
-          selectedFormatId = pickPreferredFormat(detailed);
+          if (!selectedFormatId) selectedFormatId = pickPreferredFormat(detailed);
         }
       })
       .catch(() => {
@@ -107,7 +153,6 @@
   }
 
   let lastItemId = '';
-
   $effect(() => {
     const currentId = item?.id ?? '';
     if (currentId !== lastItemId) {
@@ -117,36 +162,47 @@
         showDescription = false;
         loadedDescription = '';
         imgFailed = false;
+        selectedSubs = {};
+        selectedAudioLang = 'all';
         availableFormats = item?.formats ?? [];
         selectedFormatId = pickPreferredFormat(availableFormats);
+        showFormatsPanel = false;
       });
     }
-
-    const onSettingsChanged = () => {
-      selectedFormatId = pickPreferredFormat(availableFormats);
-    };
-    window.addEventListener('dvm-settings-updated', onSettingsChanged);
-    return () => window.removeEventListener('dvm-settings-updated', onSettingsChanged);
   });
 
-  let currentFormat = $derived(
-    availableFormats.find((f) => f.format_id === selectedFormatId) ?? availableFormats[0]
-  );
+  let currentFormat = $derived.by((): VideoFormatOption => {
+    const vidOrMp3 = availableFormats.find((f) => f.format_id === selectedFormatId);
+    if (vidOrMp3) return vidOrMp3;
+    const aud = audioOptions.find((a) => a.format_id === selectedFormatId);
+    if (aud) {
+      return {
+        format_id: aud.format_id,
+        label: `Audio ${aud.abr}kbps (${aud.codec})`,
+        ext: aud.codec,
+        filesize_mb: aud.filesize_mb
+      };
+    }
+    return availableFormats[0];
+  });
 
   $effect(() => {
-    if (currentFormat && onFormatChange) {
-      onFormatChange(item.id, currentFormat);
-    }
+    if (currentFormat && onFormatChange) onFormatChange(item.id, currentFormat);
   });
+
+  async function copyUrl() {
+    if (!item?.webpage_url) return;
+    await navigator.clipboard.writeText(item.webpage_url);
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
+  }
 
   async function toggleDescription() {
     showDescription = !showDescription;
     if (showDescription && !item.description && !loadedDescription && !isLoadingDesc) {
       isLoadingDesc = true;
       try {
-        loadedDescription = await invoke<string>('fetch_video_description', {
-          url: item.webpage_url
-        });
+        loadedDescription = await invoke<string>('fetch_video_description', { url: item.webpage_url });
       } catch {
         loadedDescription = 'Unable to load description.';
       } finally {
@@ -154,380 +210,428 @@
       }
     }
   }
-
-  async function openInBrowser() {
-    if (item?.webpage_url) {
-      await openUrl(item.webpage_url);
-    }
-  }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="media-card" class:selected onmouseenter={loadDetailedFormats}>
-  <label class="select-chk" title="Select item">
-    <input type="checkbox" bind:checked={selected} />
-    <span class="box"><Check size={11} strokeWidth={3} /></span>
-  </label>
+  <div class="card-main-row">
+    <label class="select-chk" title="Select item">
+      <input type="checkbox" bind:checked={selected} />
+      <span class="box"><Check size={11} strokeWidth={3} /></span>
+    </label>
 
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class="thumb-wrap"
-    class:can-play={!!ytEmbedId}
-    onclick={() => {
-      if (ytEmbedId && onPreview) onPreview(ytEmbedId, item.title, item.webpage_url);
-    }}
-    title={item.description || loadedDescription || (ytEmbedId ? 'Click for video preview' : item.title)}
-  >
-    {#if item.thumbnail && !imgFailed}
-      <img
-        src={item.thumbnail}
-        alt={item.title}
-        loading="lazy"
-        referrerpolicy="no-referrer"
-        onerror={() => (imgFailed = true)}
-      />
-    {:else}
-      <div class="thumb-placeholder">
-        <PlaySquare size={24} color="#94a3b8" />
-        <span>NO PREVIEW</span>
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="thumb-wrap"
+      class:can-play={!!ytEmbedId}
+      onclick={() => {
+        if (ytEmbedId && onPreview) onPreview(ytEmbedId, item.title, item.webpage_url);
+      }}
+      title={item.description || loadedDescription || (ytEmbedId ? 'Click for video preview' : item.title)}
+    >
+      {#if item.thumbnail && !imgFailed}
+        <img
+          src={item.thumbnail}
+          alt={item.title}
+          loading="lazy"
+          referrerpolicy="no-referrer"
+          onerror={() => (imgFailed = true)}
+        />
+      {:else}
+        <div class="thumb-placeholder">
+          <PlaySquare size={24} color="#94a3b8" />
+          <span>NO PREVIEW</span>
+        </div>
+      {/if}
+      {#if ytEmbedId}
+        <div class="play-overlay">
+          <Play size={18} fill="#ffffff" color="#ffffff" />
+        </div>
+      {/if}
+      <span class="duration-badge">{item.duration_str}</span>
+    </div>
+
+    <div class="info-col">
+      <div class="title" title={item.title}>{item.title}</div>
+
+      <div class="meta-row">
+        <span class="uploader">
+          <User size={12} />
+          <span>{item.uploader}</span>
+        </span>
+        <span class="source-pill">{item.extractor}</span>
+        {#if playlistIndex}
+          <span class="pl-badge">Playlist #{playlistIndex}</span>
+        {/if}
       </div>
-    {/if}
-    {#if ytEmbedId}
-      <div class="play-overlay">
-        <Play size={18} fill="#ffffff" color="#ffffff" />
+
+      <div class="actions-row">
+        <button
+          type="button"
+          class="fmt-toggle-btn"
+          class:active={showFormatsPanel}
+          onclick={() => {
+            loadDetailedFormats();
+            showFormatsPanel = !showFormatsPanel;
+          }}
+          title="Select Video, Audio, MP3 or Subtitles"
+        >
+          <SlidersHorizontal size={13} />
+          <span>{currentFormat?.label ?? 'Formats'}</span>
+        </button>
+
+        <button
+          type="button"
+          class="ext-btn"
+          class:active-info={showDescription}
+          onclick={toggleDescription}
+          title="Show / hide description"
+        >
+          <Info size={14} />
+        </button>
+
+        <button type="button" class="ext-btn" onclick={copyUrl} title="Copy URL">
+          {#if copied}
+            <Check size={14} color="#10b981" />
+          {:else}
+            <Copy size={14} />
+          {/if}
+        </button>
+
+        <button type="button" class="ext-btn" onclick={() => item?.webpage_url && openUrl(item.webpage_url)} title="Open in browser">
+          <ExternalLink size={14} />
+        </button>
+
+        <button
+          type="button"
+          class="dl-btn"
+          onclick={() =>
+            onDownload(
+              item,
+              currentFormat,
+              Object.keys(selectedSubs).filter((k) => selectedSubs[k])
+            )}
+        >
+          <Download size={14} />
+          <span>Download</span>
+        </button>
       </div>
-    {/if}
-    <span class="duration-badge">{item.duration_str}</span>
-  </div>
 
-  <div class="info-col">
-    <div class="title" title={item.title}>{item.title}</div>
-
-    <div class="meta-row">
-      <span class="uploader">
-        <User size={12} />
-        <span>{item.uploader}</span>
-      </span>
-      <span class="source-pill">{item.extractor}</span>
-      {#if playlistIndex}
-        <span class="pl-badge">Playlist #{playlistIndex}</span>
+      {#if showDescription}
+        <div class="desc-box">
+          {#if isLoadingDesc}
+            Loading description...
+          {:else}
+            {item.description || loadedDescription}
+          {/if}
+        </div>
       {/if}
     </div>
-
-    <div class="actions-row">
-      <div class="combo-wrap">
-        <select
-          class="format-select"
-          bind:value={selectedFormatId}
-          onfocus={loadDetailedFormats}
-        >
-          {#each availableFormats as fmt}
-            <option value={fmt.format_id}>
-              {fmt.label}{fmt.filesize_mb
-                ? fmt.filesize_mb >= 1024
-                  ? ` (~${(fmt.filesize_mb / 1024).toFixed(2)} GB)`
-                  : ` (~${fmt.filesize_mb} MB)`
-                : ''}
-            </option>
-          {/each}
-        </select>
-        <ChevronDown size={13} class="combo-arrow" />
-      </div>
-
-      <button
-        type="button"
-        class="ext-btn"
-        class:active-info={showDescription}
-        onclick={toggleDescription}
-        title="Show / hide description"
-      >
-        <Info size={14} />
-      </button>
-
-      <button type="button" class="ext-btn" onclick={copyUrl} title="Copy URL">
-        {#if copied}
-          <Check size={14} color="#10b981" />
-        {:else}
-          <Copy size={14} />
-        {/if}
-      </button>
-
-      <button class="ext-btn" onclick={openInBrowser} title="Open in browser">
-        <ExternalLink size={14} />
-      </button>
-
-      <button class="dl-btn" onclick={() => onDownload(item, currentFormat)}>
-        <Download size={14} />
-        <span>Download</span>
-      </button>
-    </div>
-
-    {#if showDescription}
-      <div class="desc-box">
-        {#if isLoadingDesc}
-          Loading description...
-        {:else}
-          {item.description || loadedDescription}
-        {/if}
-      </div>
-    {/if}
   </div>
-</div>
 
+  {#if showFormatsPanel}
+    <div class="formats-drawer">
+      <div class="drawer-tabs">
+        <button
+          type="button"
+          class="d-tab"
+          class:active={activeFormatTab === 'video'}
+          onclick={() => (activeFormatTab = 'video')}
+        >
+          <Film size={14} />
+          <span>Video</span>
+          <span class="tab-count">{videoOptions.length}</span>
+        </button>
+
+        <button
+          type="button"
+          class="d-tab"
+          class:active={activeFormatTab === 'audio'}
+          onclick={() => (activeFormatTab = 'audio')}
+        >
+          <Music size={14} />
+          <span>Audio</span>
+          <span class="tab-count">{audioOptions.length}</span>
+        </button>
+
+        <button
+          type="button"
+          class="d-tab"
+          class:active={activeFormatTab === 'mp3'}
+          onclick={() => (activeFormatTab = 'mp3')}
+        >
+          <FileAudio size={14} />
+          <span>MP3</span>
+          <span class="tab-count">{mp3Options.length}</span>
+        </button>
+
+        <button
+          type="button"
+          class="d-tab"
+          class:active={activeFormatTab === 'subtitles'}
+          onclick={() => (activeFormatTab = 'subtitles')}
+        >
+          <Captions size={14} />
+          <span>Subtitles</span>
+          <span class="tab-count">{subtitleOptions.length}</span>
+        </button>
+      </div>
+
+      {#if activeFormatTab === 'video'}
+        <div class="fmt-grid grid-4">
+          {#each videoOptions as fmt (fmt.format_id)}
+            <label class="fmt-tile" class:checked={selectedFormatId === fmt.format_id}>
+              <div class="tile-top">
+                <div class="tile-left">
+                  <input
+                    type="radio"
+                    name={`fmt-${item.id}`}
+                    value={fmt.format_id}
+                    bind:group={selectedFormatId}
+                  />
+                  <span class="res-txt">{fmt.resolution ?? fmt.label}</span>
+                </div>
+                <div class="tile-badges">
+                  {#if fmt.is_hdr}
+                    <span class="b-hdr">HDR</span>
+                  {/if}
+                  {#if fmt.is_best}
+                    <span class="b-best">Best</span>
+                  {/if}
+                  {#if fmt.vcodec}
+                    <span class="b-codec">{fmt.vcodec}</span>
+                  {/if}
+                </div>
+              </div>
+              <div class="tile-bot">
+                <span class="size-txt">{fmt.filesize_mb ? `${fmt.filesize_mb} MB` : fmt.ext.toUpperCase()}</span>
+                {#if fmt.fps}
+                  <span class="fps-pill">{fmt.fps} fps</span>
+                {/if}
+              </div>
+            </label>
+          {/each}
+        </div>
+      {:else if activeFormatTab === 'audio'}
+        {#if availableAudioLangs.length > 0}
+          <div class="lang-strip">
+            <span class="lang-lbl">AUDIO TRACK</span>
+            <button
+              type="button"
+              class="lang-pill"
+              class:active={selectedAudioLang === 'all'}
+              onclick={() => (selectedAudioLang = 'all')}
+            >
+              ALL
+            </button>
+            {#each availableAudioLangs as l (l.code)}
+              <button
+                type="button"
+                class="lang-pill"
+                class:active={selectedAudioLang === l.code}
+                onclick={() => (selectedAudioLang = l.code)}
+              >
+                {l.label}
+              </button>
+            {/each}
+          </div>
+        {/if}
+
+        <div class="fmt-grid grid-3">
+          {#each filteredAudioOptions as aud (aud.format_id)}
+            <label class="fmt-tile" class:checked={selectedFormatId === aud.format_id}>
+              <div class="tile-top">
+                <div class="tile-left">
+                  <input
+                    type="radio"
+                    name={`fmt-${item.id}`}
+                    value={aud.format_id}
+                    bind:group={selectedFormatId}
+                  />
+                  <span class="res-txt">{aud.abr}kbps</span>
+                </div>
+              </div>
+              <div class="tile-bot">
+                <span class="size-txt">{aud.filesize_mb ? `${aud.filesize_mb} MB` : aud.lang_label}</span>
+                <div class="mini-pills">
+                  <span class="fps-pill">{aud.abr} kbps</span>
+                  <span class="fps-pill">{aud.codec}</span>
+                </div>
+              </div>
+            </label>
+          {/each}
+        </div>
+      {:else if activeFormatTab === 'mp3'}
+        <div class="fmt-grid grid-4">
+          {#each mp3Options as mp3 (mp3.format_id)}
+            <label class="fmt-tile" class:checked={selectedFormatId === mp3.format_id}>
+              <div class="tile-top">
+                <div class="tile-left">
+                  <input
+                    type="radio"
+                    name={`fmt-${item.id}`}
+                    value={mp3.format_id}
+                    bind:group={selectedFormatId}
+                  />
+                  <span class="res-txt">{mp3.resolution}</span>
+                </div>
+                {#if mp3.is_best}
+                  <span class="b-best">Best</span>
+                {/if}
+              </div>
+              <div class="tile-bot">
+                <span class="size-txt">MP3 Audio</span>
+                <span class="fps-pill">FFmpeg</span>
+              </div>
+            </label>
+          {/each}
+        </div>
+      {:else}
+        <div class="fmt-grid grid-3">
+          {#each subtitleOptions as sub (sub.lang)}
+<label class="fmt-tile sub-tile" class:checked={!!selectedSubs[sub.lang]}>
+  <div class="tile-left">
+    <input type="checkbox" bind:checked={selectedSubs[sub.lang]} />
+    <span class="res-txt">{sub.name}</span>
+  </div>
+  <div class="mini-pills">
+    {#if sub.is_auto}
+      <span class="b-auto">Auto</span>
+    {/if}
+    <span class="fps-pill">{sub.ext}</span>
+  </div>
+</label>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</div>
 <style>
   .media-card {
     display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 12px;
+    flex-direction: column;
     background: #ffffff;
-    border: 1px solid #e5e7eb;
+    border: 1px solid #eef0f4;
     border-radius: 8px;
-    overflow: hidden;
-    flex-shrink: 0;
-    transition: border-color 0.15s, background 0.15s;
+    padding: 10px 12px;
+    transition: border-color 0.15s, box-shadow 0.15s;
   }
-  .media-card:hover {
-    border-color: #cbd5e1;
-    background: #fafafa;
-  }
-  .media-card.selected {
-    border-color: var(--primary-blue);
-    background: #f0f9ff;
-  }
+  .media-card:hover { border-color: #d1d5db; }
+  .media-card.selected { border-color: #00aeec; background: #f8fdff; }
 
-  .select-chk {
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
-  }
-  .select-chk input {
-    display: none;
-  }
+  .card-main-row { display: flex; align-items: center; gap: 12px; }
+  .select-chk { position: relative; display: flex; align-items: center; cursor: pointer; }
+  .select-chk input { position: absolute; opacity: 0; width: 0; height: 0; }
   .select-chk .box {
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: transparent;
-    transition: all 0.12s;
+    width: 16px; height: 16px; border: 1.5px solid #cbd5e1; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center; color: transparent; background: #fff;
   }
-  .select-chk input:checked + .box {
-    background: var(--primary-blue);
-    border-color: var(--primary-blue);
-    color: #ffffff;
-  }
+  .select-chk input:checked + .box { background: #00aeec; border-color: #00aeec; color: #fff; }
 
   .thumb-wrap {
-    position: relative;
-    width: 136px;
-    height: 76px;
-    border-radius: 6px;
-    overflow: hidden;
-    background: #f1f5f9;
-    flex-shrink: 0;
+    position: relative; width: 136px; height: 78px; border-radius: 6px;
+    overflow: hidden; background: #f1f5f9; flex-shrink: 0;
   }
-  .thumb-wrap.can-play {
-    cursor: pointer;
-  }
-  .thumb-wrap img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
+  .thumb-wrap.can-play { cursor: pointer; }
+  .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .thumb-placeholder {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+    color: #94a3b8; font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em;
   }
   .play-overlay {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.35);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    opacity: 0;
-    transition: opacity 0.15s ease;
+    position: absolute; inset: 0; background: rgba(0, 0, 0, 0.35);
+    display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.15s;
   }
-  .thumb-wrap.can-play:hover .play-overlay {
-    opacity: 1;
-  }
+  .thumb-wrap:hover .play-overlay { opacity: 1; }
   .duration-badge {
-    position: absolute;
-    right: 5px;
-    bottom: 5px;
-    background: rgba(0, 0, 0, 0.75);
-    color: #ffffff;
-    font-size: 10.5px;
-    font-weight: 500;
-    padding: 1px 5px;
-    border-radius: 3px;
+    position: absolute; bottom: 4px; right: 4px; background: rgba(0, 0, 0, 0.78);
+    color: #fff; font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 3px;
   }
 
-  .info-col {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .title {
-    font-size: 13.5px;
-    font-weight: 600;
-    color: #18191c;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    user-select: text;
-    -webkit-user-select: text;
-    cursor: text;
-  }
-  .meta-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 12px;
-    color: #6b7280;
-    white-space: nowrap;
-    overflow: hidden;
-  }
-  .uploader {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .source-pill {
-    background: #f3f4f6;
-    color: #4b5563;
-    font-size: 11px;
-    padding: 1px 6px;
-    border-radius: 4px;
-    flex-shrink: 0;
-  }
+  .info-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .title { font-size: 13px; font-weight: 600; color: #18191c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #6b7280; }
+  .uploader { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .source-pill { background: #f3f4f6; color: #4b5563; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 500; }
+  .pl-badge { background: #e0f2fe; color: #0284c7; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 600; }
 
-  .actions-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 2px;
-    min-width: 0;
+  .actions-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .fmt-toggle-btn {
+    height: 28px; padding: 0 10px; border: 1px solid #dcdfe6; border-radius: 5px;
+    background: #f9fafb; color: #374151; font-size: 11.5px; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
   }
-  .combo-wrap {
-    position: relative;
-    flex: 1;
-    max-width: 280px;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-  }
-  .format-select {
-    appearance: none;
-    width: 100%;
-    height: 28px;
-    border: 1px solid #dcdfe6;
-    border-radius: 4px;
-    padding: 0 26px 0 9px;
-    font-size: 12px;
-    color: #374151;
-    background: #ffffff;
-    outline: none;
-    cursor: pointer;
-    transition: border-color 0.15s;
-  }
-  .format-select:hover {
-    border-color: #c0c4cc;
-  }
-  .format-select:focus {
-    border-color: var(--primary-blue);
-  }
-  .combo-wrap :global(.combo-arrow) {
-    position: absolute;
-    right: 8px;
-    pointer-events: none;
-    color: #9ca3af;
-  }
-
+  .fmt-toggle-btn:hover, .fmt-toggle-btn.active { border-color: #00aeec; color: #00aeec; background: #f0f9ff; }
   .ext-btn {
-    width: 28px;
-    height: 28px;
-    border: 1px solid #dcdfe6;
-    border-radius: 4px;
-    background: #ffffff;
-    color: #4b5563;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: all 0.15s;
+    width: 28px; height: 28px; border: 1px solid #dcdfe6; border-radius: 5px;
+    background: #fff; color: #4b5563; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
   }
-  .ext-btn:hover {
-    border-color: var(--primary-blue);
-    color: var(--primary-blue);
-    background: #f0f9ff;
+  .ext-btn:hover, .ext-btn.active-info { border-color: #00aeec; color: #00aeec; }
+  .dl-btn {
+    height: 28px; padding: 0 12px; border: none; border-radius: 5px;
+    background: #00aeec; color: #fff; font-size: 12px; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 5px; cursor: pointer; margin-left: auto;
+  }
+  .dl-btn:hover { background: #009cd6; }
+  .desc-box {
+    margin-top: 4px; padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0;
+    border-radius: 6px; font-size: 11.5px; color: #475569; white-space: pre-wrap; max-height: 110px; overflow-y: auto;
   }
 
-  .dl-btn {
-    flex-shrink: 0;
-    height: 28px;
-    padding: 0 12px;
-    border: none;
-    border-radius: 4px;
-    background: var(--primary-blue);
-    color: #ffffff;
-    font-size: 12px;
-    font-weight: 500;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    cursor: pointer;
-    transition: background 0.15s;
+  /* Pannello a 4 schede (Video, Audio, MP3, Subtitles) */
+  .formats-drawer { margin-top: 10px; padding-top: 10px; border-top: 1px solid #eef0f4; display: flex; flex-direction: column; gap: 10px; }
+  .drawer-tabs { display: flex; align-items: center; gap: 18px; border-bottom: 1px solid #f1f5f9; padding-bottom: 6px; }
+  .d-tab {
+    background: none; border: none; border-bottom: 2px solid transparent; padding: 4px 2px 6px;
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500;
+    color: #64748b; cursor: pointer; margin-bottom: -7px;
   }
-  .dl-btn:hover {
-    background: #009cd6;
+  .d-tab.active { color: #18191c; font-weight: 600; border-bottom-color: #eab308; }
+  .tab-count {
+    font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+    background: #f1f5f9; color: #64748b;
   }
-  .pl-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
+  .d-tab.active .tab-count { background: #fef3c7; color: #b45309; }
+
+  .lang-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .lang-lbl { font-size: 10.5px; font-weight: 700; color: #94a3b8; letter-spacing: 0.04em; margin-right: 4px; }
+  .lang-pill {
+    padding: 3px 9px; border-radius: 99px; border: 1px solid #e2e8f0; background: #fff;
+    font-size: 11px; font-weight: 500; color: #475569; cursor: pointer;
+  }
+  .lang-pill.active { background: #fef3c7; border-color: #f59e0b; color: #92400e; font-weight: 600; }
+
+  .fmt-grid { display: grid; gap: 8px; }
+  .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .fmt-tile {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+    padding: 9px 11px; border: 1.5px solid #e2e8f0; border-radius: 8px; background: #fff; cursor: pointer;
+  }
+  .fmt-tile:hover { border-color: #cbd5e1; }
+  .fmt-tile.checked { border-color: #d97706; background: #fffbeb; }
+  .fmt-tile input { accent-color: #d97706; cursor: pointer; }
+  .sub-tile { flex-direction: row; align-items: center; }
+
+  .tile-top, .tile-bot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .tile-left, .tile-badges, .mini-pills { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+  .res-txt { font-size: 12.5px; font-weight: 700; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .size-txt { font-size: 11px; color: #64748b; }
+
+  .b-hdr { background: #0f172a; color: #fff; font-size: 9.5px; font-weight: 800; padding: 1px 5px; border-radius: 4px; }
+  .b-best { background: #fef3c7; color: #b45309; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
+  .b-codec { font-size: 11px; font-weight: 700; color: #1e293b; }
+  .fps-pill { background: #f1f5f9; color: #64748b; font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 4px; }
+  .b-auto {
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
   border-radius: 4px;
-  background: #e0f5fe;
-  color: var(--primary-blue);
-  font-size: 10.5px;
-  font-weight: 600;
-  flex-shrink: 0;
 }
-  .ext-btn.active-info {
-    border-color: var(--primary-blue);
-    color: var(--primary-blue);
-    background: #e0f5fe;
-  }
-  .desc-box {
-    margin-top: 6px;
-    padding: 8px 10px;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    font-size: 12px;
-    line-height: 1.45;
-    color: #334155;
-    max-height: 110px;
-    overflow-y: auto;
-    white-space: pre-wrap;
-    user-select: text;
-    -webkit-user-select: text;
-  }
 </style>

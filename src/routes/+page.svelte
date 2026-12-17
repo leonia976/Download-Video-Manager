@@ -427,7 +427,7 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
         (it, idx, arr) => arr.findIndex((x) => x.id === it.id) === idx
       );
 
-      const isDirectUrl =
+       const isDirectUrl =
         searchQuery.trim().startsWith('http://') || searchQuery.trim().startsWith('https://');
 
       if (isDirectUrl) {
@@ -530,13 +530,16 @@ function exploreSavedUrl(url: string) {
     };
   }
 
-  function triggerBackendDownload(task: DownloadTask) {
+  function triggerBackendDownload(task: DownloadTask & { customSubs?: string[] }) {
     const ariaEnabled = binaryTools.find((t) => t.id === 'aria2c')?.enabled ?? false;
     downloads = downloads.map((d) =>
       d.taskId === task.taskId
         ? { ...d, status: 'downloading', speed: 'Start...', error: undefined }
         : d
     );
+
+    const baseSettings = getSavedSettings();
+    const hasCustomSubs = task.customSubs && task.customSubs.length > 0;
 
     invoke('start_media_download', {
       taskId: task.taskId,
@@ -545,7 +548,9 @@ function exploreSavedUrl(url: string) {
       outputDir: downloadPath,
       useAria2c: ariaEnabled,
       settings: {
-        ...getSavedSettings(),
+        ...baseSettings,
+        embed_subs: hasCustomSubs ? true : baseSettings.embed_subs,
+        sub_langs: hasCustomSubs ? task.customSubs : baseSettings.sub_langs,
         clip_start: clipStart.trim(),
         clip_end: clipEnd.trim()
       }
@@ -558,7 +563,11 @@ function exploreSavedUrl(url: string) {
 
 
 
-  async function queueDownload(item: MediaItem, format: VideoFormatOption) {
+  async function queueDownload(
+    item: MediaItem,
+    format: VideoFormatOption,
+    selectedSubs?: string[]
+  ) {
     const taskId = `${item.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const targetUrl = item.webpage_url || (item as any).url;
 
@@ -583,8 +592,9 @@ function exploreSavedUrl(url: string) {
           ? format.filesize_mb >= 1024
             ? `${(format.filesize_mb / 1024).toFixed(2)} GB`
             : `${format.filesize_mb} MB`
-          : ''
-      },
+          : '',
+        customSubs: selectedSubs
+      } as DownloadTask & { customSubs?: string[] },
       ...downloads
     ];
 
@@ -610,6 +620,7 @@ function exploreSavedUrl(url: string) {
       });
     }
   });
+
 
   $effect(() => {
     const unlistenPromise = listen<LogEntry>('app-log', (e) => {
@@ -663,23 +674,10 @@ function exploreSavedUrl(url: string) {
   }
 
   function requeueFromHistory(entry: HistoryEntry) {
-    queueDownload(
-      {
-        id: entry.id,
-        title: entry.title,
-        uploader: '',
-        duration_str: '',
-        thumbnail: entry.thumbnail,
-        webpage_url: entry.url,
-        extractor: '',
-        formats: []
-      },
-      {
-        format_id: entry.format_id || 'bestvideo+bestaudio/best',
-        label: entry.format_label || 'Best Quality',
-        ext: 'mp4'
-      }
-    );
+    if (!entry.url) return;
+    searchQuery = entry.url;
+    activeSidebar = 'search';
+    handleSearch();
   }
 
   async function pickDownloadFolder() {
@@ -739,10 +737,6 @@ function exploreSavedUrl(url: string) {
       activeSidebar = id;
     }
   }
-
-
-
-
 </script>
 <div class="app-shell">
   <TitleBar />
@@ -887,6 +881,7 @@ function exploreSavedUrl(url: string) {
   }}
   onDownload={queueDownload}
 />
+
 
             {/each}
           {:else if !isExtracting}
@@ -1082,9 +1077,6 @@ function exploreSavedUrl(url: string) {
       showToolsSetup = true;
     }}
   />
-
-
-
 <style>
 .clear-clip-btn {
   background: none;
@@ -1547,5 +1539,38 @@ function exploreSavedUrl(url: string) {
   white-space: nowrap;
   flex-shrink: 0;
 }
+  /* Fix pannello 4 schede (Video, Audio, MP3, Subtitles) in Dark Mode */
+  :global(:root[data-theme='dark'] .formats-drawer),
+  :global(:root[data-theme='dark'] .drawer-tabs) {
+    border-color: var(--border-color) !important;
+  }
+
+  :global(:root[data-theme='dark'] .d-tab.active) {
+    color: var(--text-main) !important;
+  }
+
+  :global(:root[data-theme='dark'] .fmt-toggle-btn),
+  :global(:root[data-theme='dark'] .fmt-tile),
+  :global(:root[data-theme='dark'] .lang-pill) {
+    background-color: var(--bg-subtle) !important;
+    border-color: var(--border-color) !important;
+    color: var(--text-main) !important;
+  }
+
+  :global(:root[data-theme='dark'] .fmt-tile.checked) {
+    background-color: rgba(217, 119, 6, 0.16) !important;
+    border-color: #f59e0b !important;
+  }
+
+  :global(:root[data-theme='dark'] .res-txt),
+  :global(:root[data-theme='dark'] .b-codec) {
+    color: var(--text-main) !important;
+  }
+
+  :global(:root[data-theme='dark'] .tab-count),
+  :global(:root[data-theme='dark'] .fps-pill) {
+    background-color: var(--bg-surface) !important;
+    color: var(--text-muted) !important;
+  }
 
 </style>
