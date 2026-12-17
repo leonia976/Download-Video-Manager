@@ -125,8 +125,11 @@ pub async fn start_media_download(
         let a_codec = if is_compat { "[acodec^=mp4a]" } else { "" };
 
         let is_mp3_preset = format_id.starts_with("mp3_");
+        let is_exact_format = !format_id.starts_with("best") && !is_mp3_preset;
 
-        let effective_format = if (!settings.video && settings.audio) || is_mp3_preset {
+        let effective_format = if is_exact_format {
+            format_id.clone()
+        } else if (!settings.video && settings.audio) || is_mp3_preset {
             match settings.audio_lang.as_str() {
                 "original" => format!("bestaudio{0}/bestaudio/best", a_codec),
                 custom if custom != "it_en" && !custom.is_empty() => {
@@ -260,10 +263,14 @@ pub async fn start_media_download(
                 args.push("--audio-format".to_string());
                 args.push(settings.container.clone());
             }
-        } else if settings.ffmpeg_merge && !settings.container.is_empty() {
+        } else if settings.ffmpeg_merge
+            && !settings.container.is_empty()
+            && (!is_exact_format || format_id.contains('+'))
+        {
             args.push("--merge-output-format".to_string());
             args.push(settings.container.clone());
         }
+
 
         match settings.file_conflict.as_str() {
             "overwrite" => args.push("--force-overwrites".to_string()),

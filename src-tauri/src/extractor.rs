@@ -19,6 +19,7 @@ pub struct VideoFormatOption {
     pub vcodec: Option<String>,
     pub is_hdr: bool,
     pub is_best: bool,
+    pub has_audio: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -79,6 +80,7 @@ fn mp3_preset_formats() -> Vec<VideoFormatOption> {
             vcodec: Some("MP3".into()),
             is_hdr: false,
             is_best: kbps == "320",
+            has_audio: false,
         })
         .collect()
 }
@@ -95,6 +97,7 @@ fn default_formats() -> Vec<VideoFormatOption> {
             vcodec: None,
             is_hdr: false,
             is_best: true,
+            has_audio: true,
         },
         VideoFormatOption {
             format_id: "bestvideo[height<=1080]+bestaudio/best[height<=1080]".into(),
@@ -106,6 +109,7 @@ fn default_formats() -> Vec<VideoFormatOption> {
             vcodec: None,
             is_hdr: false,
             is_best: false,
+            has_audio: true,
         },
         VideoFormatOption {
             format_id: "bestvideo[height<=720]+bestaudio/best[height<=720]".into(),
@@ -117,6 +121,7 @@ fn default_formats() -> Vec<VideoFormatOption> {
             vcodec: None,
             is_hdr: false,
             is_best: false,
+            has_audio: true,
         },
         VideoFormatOption {
             format_id: "bestvideo[height<=480]+bestaudio/best[height<=480]".into(),
@@ -128,6 +133,7 @@ fn default_formats() -> Vec<VideoFormatOption> {
             vcodec: None,
             is_hdr: false,
             is_best: false,
+            has_audio: true,
         },
         VideoFormatOption {
             format_id: "bestvideo[height<=360]+bestaudio/best[height<=360]".into(),
@@ -139,28 +145,7 @@ fn default_formats() -> Vec<VideoFormatOption> {
             vcodec: None,
             is_hdr: false,
             is_best: false,
-        },
-        VideoFormatOption {
-            format_id: "bestvideo[height<=240]+bestaudio/best[height<=240]".into(),
-            label: "240p".into(),
-            ext: "mp4".into(),
-            filesize_mb: None,
-            resolution: Some("240P".into()),
-            fps: Some(30),
-            vcodec: None,
-            is_hdr: false,
-            is_best: false,
-        },
-        VideoFormatOption {
-            format_id: "bestvideo[height<=144]+bestaudio/best[height<=144]".into(),
-            label: "144p".into(),
-            ext: "mp4".into(),
-            filesize_mb: None,
-            resolution: Some("144P".into()),
-            fps: Some(30),
-            vcodec: None,
-            is_hdr: false,
-            is_best: false,
+            has_audio: true,
         },
     ];
     list.extend(mp3_preset_formats());
@@ -240,13 +225,20 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
             let height = f["height"].as_u64().unwrap_or(0);
             let ext = f["ext"].as_str().unwrap_or("mp4").to_string();
             let fid = f["format_id"].as_str().unwrap_or("").to_string();
+            let protocol = f["protocol"].as_str().unwrap_or("");
+
+            if fid.is_empty() || ext == "mhtml" || protocol == "mhtml" {
+                continue;
+            }
+
             let size_mb = f["filesize"]
                 .as_f64()
                 .or_else(|| f["filesize_approx"].as_f64())
                 .map(|b| (b / 1_048_576.0 * 10.0).round() / 10.0);
 
-            if vcodec != "none" && height >= 144 && !fid.is_empty() {
+            if vcodec != "none" && height >= 144 {
                 let fps = f["fps"].as_f64().unwrap_or(30.0).round() as u64;
+                let has_audio = acodec != "none";
                 let dynamic_range = f["dynamic_range"].as_str().unwrap_or("SDR");
                 let is_hdr = dynamic_range.to_uppercase().contains("HDR")
                     || f["format_note"].as_str().unwrap_or("").to_uppercase().contains("HDR");
@@ -258,38 +250,31 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
                 } else if vcodec.starts_with("avc1") || vcodec.starts_with("h264") {
                     "H.264"
                 } else {
-                    ""
+                    vcodec.split('.').next().unwrap_or("")
                 };
 
                 let res_label = format!("{}P", height);
-                let mut tags = Vec::new();
-                if fps > 30 {
-                    tags.push(format!("{}fps", fps));
-                }
-                if is_hdr {
-                    tags.push("HDR".to_string());
-                }
-                if !codec_tag.is_empty() {
-                    tags.push(codec_tag.to_string());
-                }
-                tags.push(ext.to_uppercase());
+                let mode_tag = if has_audio { "Video + Audio" } else { "Solo Video" };
+                let label = format!(
+                    "{}p {}fps {} ({}) • {}",
+                    height,
+                    fps,
+                    codec_tag,
+                    ext.to_uppercase(),
+                    mode_tag
+                );
 
-                let label = if acodec == "none" {
-                    format!("{}p [{}] + Audio", height, tags.join(" • "))
-                } else {
-                    format!("{}p [{}]", height, tags.join(" • "))
-                };
-
-                let full_fid = if acodec == "none" {
-                    format!("{}+bestaudio", fid)
-                } else {
-                    fid
-                };
-
-                if !video_formats.iter().any(|existing| existing.label == label) {
+                if !video_formats.iter().any(|existing| {
+                    existing.resolution.as_deref() == Some(res_label.as_str())
+                        && existing.fps == Some(fps)
+                        && existing.vcodec.as_deref() == Some(codec_tag)
+                        && existing.ext == ext
+                        && existing.has_audio == has_audio
+                        && existing.is_hdr == is_hdr
+                }) {
                     let is_best = video_formats.is_empty();
                     video_formats.push(VideoFormatOption {
-                        format_id: full_fid,
+                        format_id: fid,
                         label,
                         ext,
                         filesize_mb: size_mb,
@@ -298,9 +283,10 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
                         vcodec: if codec_tag.is_empty() { None } else { Some(codec_tag.to_string()) },
                         is_hdr,
                         is_best,
+                        has_audio,
                     });
                 }
-            } else if vcodec == "none" && acodec != "none" && !fid.is_empty() {
+            } else if vcodec == "none" && acodec != "none" {
                 let abr = f["abr"].as_f64().or_else(|| f["tbr"].as_f64()).unwrap_or(128.0).round() as u64;
                 let lang = f["language"].as_str().unwrap_or("orig").to_string();
                 let lang_label = lang.to_uppercase();
@@ -312,7 +298,7 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
                     ext.clone()
                 };
 
-                if !audio_tracks.iter().any(|a| a.lang == lang && a.abr == abr && a.codec == codec_clean) {
+                if !audio_tracks.iter().any(|a| a.format_id == fid) {
                     audio_tracks.push(AudioTrackOption {
                         format_id: fid,
                         lang,
@@ -332,32 +318,32 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
         video_formats
     };
 
- let mut subs_map: BTreeMap<String, SubtitleOption> = BTreeMap::new();
- for field in ["subtitles", "automatic_captions"] {
-     let is_auto = field == "automatic_captions";
-     if let Some(obj) = v[field].as_object() {
-         for (lang_code, entries) in obj {
-             if lang_code == "live_chat" || subs_map.contains_key(lang_code) {
-                 continue;
-             }
-             let name = entries
-                 .as_array()
-                 .and_then(|arr| arr.first())
-                 .and_then(|item| item["name"].as_str())
-                 .unwrap_or(lang_code)
-                 .to_string();
-             subs_map.insert(
-                 lang_code.clone(),
-                 SubtitleOption {
-                     lang: lang_code.clone(),
-                     name,
-                     ext: "srt".into(),
-                     is_auto,
-                 },
-             );
-         }
-     }
- }
+    let mut subs_map: BTreeMap<String, SubtitleOption> = BTreeMap::new();
+    for field in ["subtitles", "automatic_captions"] {
+        let is_auto = field == "automatic_captions";
+        if let Some(obj) = v[field].as_object() {
+            for (lang_code, entries) in obj {
+                if lang_code == "live_chat" || subs_map.contains_key(lang_code) {
+                    continue;
+                }
+                let name = entries
+                    .as_array()
+                    .and_then(|arr| arr.first())
+                    .and_then(|item| item["name"].as_str())
+                    .unwrap_or(lang_code)
+                    .to_string();
+                subs_map.insert(
+                    lang_code.clone(),
+                    SubtitleOption {
+                        lang: lang_code.clone(),
+                        name,
+                        ext: "srt".into(),
+                        is_auto,
+                    },
+                );
+            }
+        }
+    }
     let subtitles: Vec<SubtitleOption> = subs_map.into_values().collect();
 
     MediaItem {
@@ -534,6 +520,12 @@ pub async fn extract_media_info(
         cmd.stdin(Stdio::null());
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());
+
+        let deno_path = bin_dir.join("deno.exe");
+        if deno_path.exists() {
+            cmd.args(["--js-runtimes", &format!("deno:{}", deno_path.to_string_lossy())]);
+        }
+
         cmd.args([
             "--encoding",
             "utf-8",
@@ -574,6 +566,7 @@ pub async fn extract_media_info(
 
     Ok(vec![item])
 }
+
 
 
 #[tauri::command]

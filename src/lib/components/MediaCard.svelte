@@ -28,6 +28,7 @@
     vcodec?: string | null;
     is_hdr?: boolean;
     is_best?: boolean;
+    has_audio?: boolean;
   }
 
   export interface AudioTrackOption {
@@ -39,12 +40,12 @@
     filesize_mb?: number | null;
   }
 
-export interface SubtitleOption {
-  lang: string;
-  name: string;
-  ext: string;
-  is_auto?: boolean;
-}
+  export interface SubtitleOption {
+    lang: string;
+    name: string;
+    ext: string;
+    is_auto?: boolean;
+  }
 
   export interface MediaItem {
     id: string;
@@ -59,13 +60,11 @@ export interface SubtitleOption {
     audio_tracks?: AudioTrackOption[];
     subtitles?: SubtitleOption[];
   }
-
   let {
     item,
     selected = $bindable(),
     selectedFormat = $bindable(),
     playlistIndex,
-    autoExpandFormats = false,
     onDownload,
     onFormatChange,
     onPreview
@@ -74,7 +73,6 @@ export interface SubtitleOption {
     selected?: boolean;
     selectedFormat?: VideoFormatOption;
     playlistIndex?: number;
-    autoExpandFormats?: boolean;
     onDownload: (item: MediaItem, format: VideoFormatOption, selectedSubs?: string[]) => void;
     onFormatChange?: (id: string, format: VideoFormatOption) => void;
     onPreview?: (videoId: string, title: string, url: string) => void;
@@ -88,7 +86,10 @@ export interface SubtitleOption {
 
   let showFormatsPanel = $state(false);
   let activeFormatTab = $state<'video' | 'audio' | 'mp3' | 'subtitles'>('video');
-  let selectedFormatId = $state('');
+  let downloadMode = $state<'muxed' | 'video_only' | 'audio_only' | 'mp3'>('muxed');
+  let selectedVideoId = $state('');
+  let selectedAudioId = $state('');
+  let selectedMp3Id = $state('mp3_320');
   let selectedAudioLang = $state('all');
   let selectedSubs = $state<Record<string, boolean>>({});
   let availableFormats = $state<VideoFormatOption[]>([]);
@@ -118,23 +119,21 @@ export interface SubtitleOption {
     return m ? m[1] : null;
   });
 
-  function pickPreferredFormat(formats: VideoFormatOption[]): string {
-    const vids = formats.filter((f) => !f.format_id.startsWith('mp3_'));
-    if (vids.length === 0) return formats[0]?.format_id ?? 'bestvideo+bestaudio/best';
-    try {
-      const raw = localStorage.getItem('dvm_settings');
-      if (raw) {
-        const s = JSON.parse(raw);
-        const pref: string = s.preferred_resolution ?? '';
-        const resMatch = pref.match(/\d+p/i);
-        if (resMatch) {
-          const target = resMatch[0].toUpperCase();
-          const found = vids.find((f) => (f.resolution || f.label).toUpperCase().includes(target));
-          if (found) return found.format_id;
-        }
-      }
-    } catch {}
-    return vids[0].format_id;
+  function applySmartDefaults(vids: VideoFormatOption[], auds: AudioTrackOption[]) {
+    const cleanVids = vids.filter((f) => !f.format_id.startsWith('mp3_'));
+    const best1080Mp4 =
+      cleanVids.find(
+        (f) => f.resolution === '1080P' && (f.ext.toLowerCase() === 'mp4' || f.vcodec === 'H.264')
+      ) ??
+      cleanVids.find((f) => f.resolution === '1080P') ??
+      cleanVids[0];
+    if (best1080Mp4) selectedVideoId = best1080Mp4.format_id;
+
+    const m4aTracks = auds
+      .filter((a) => a.codec.toLowerCase() === 'm4a')
+      .sort((a, b) => b.abr - a.abr);
+    const bestAudio = m4aTracks[0] ?? [...auds].sort((a, b) => b.abr - a.abr)[0];
+    if (bestAudio) selectedAudioId = bestAudio.format_id;
   }
 
   function loadDetailedFormats() {
@@ -144,7 +143,7 @@ export interface SubtitleOption {
       .then((detailed) => {
         if (detailed && detailed.length > 0) {
           availableFormats = detailed;
-          if (!selectedFormatId) selectedFormatId = pickPreferredFormat(detailed);
+          if (!selectedVideoId) applySmartDefaults(detailed, audioOptions);
         }
       })
       .catch(() => {
@@ -164,23 +163,48 @@ export interface SubtitleOption {
         imgFailed = false;
         selectedSubs = {};
         selectedAudioLang = 'all';
+        downloadMode = 'muxed';
+        selectedMp3Id = 'mp3_320';
         availableFormats = item?.formats ?? [];
-        selectedFormatId = pickPreferredFormat(availableFormats);
+        applySmartDefaults(availableFormats, item.audio_tracks ?? []);
         showFormatsPanel = false;
       });
     }
   });
-
   let currentFormat = $derived.by((): VideoFormatOption => {
-    const vidOrMp3 = availableFormats.find((f) => f.format_id === selectedFormatId);
-    if (vidOrMp3) return vidOrMp3;
-    const aud = audioOptions.find((a) => a.format_id === selectedFormatId);
-    if (aud) {
+    const vid = videoOptions.find((f) => f.format_id === selectedVideoId) ?? videoOptions[0];
+    const aud = audioOptions.find((a) => a.format_id === selectedAudioId);
+
+    if (downloadMode === 'mp3') {
+      return mp3Options.find((m) => m.format_id === selectedMp3Id) ?? mp3Options[0];
+    }
+    if (downloadMode === 'audio_only' && aud) {
       return {
         format_id: aud.format_id,
-        label: `Audio ${aud.abr}kbps (${aud.codec})`,
+        label: `Solo Audio • ${aud.abr}kbps (${aud.codec.toUpperCase()})`,
         ext: aud.codec,
         filesize_mb: aud.filesize_mb
+      };
+    }
+    if (downloadMode === 'video_only' && vid) {
+      return {
+        ...vid,
+        label: `${vid.resolution ?? vid.label} ${vid.vcodec ?? ''} • Solo Video`.trim()
+      };
+    }
+    if (vid) {
+      if (vid.has_audio) return vid;
+      const combinedId = aud ? `${vid.format_id}+${aud.format_id}` : `${vid.format_id}+bestaudio`;
+      const audTag = aud ? ` + ${aud.codec.toUpperCase()} ${aud.abr}k` : ' + Audio';
+      const totalMb =
+        vid.filesize_mb && aud?.filesize_mb
+          ? Math.round((vid.filesize_mb + aud.filesize_mb) * 10) / 10
+          : vid.filesize_mb;
+      return {
+        ...vid,
+        format_id: combinedId,
+        label: `${vid.resolution ?? ''} ${vid.vcodec ?? ''}${audTag}`.trim(),
+        filesize_mb: totalMb
       };
     }
     return availableFormats[0];
@@ -189,10 +213,12 @@ export interface SubtitleOption {
   $effect(() => {
     if (currentFormat && onFormatChange) onFormatChange(item.id, currentFormat);
   });
-function formatSize(mb?: number | null): string | null {
-  if (!mb || mb <= 0) return null;
-  return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb} MB`;
-}
+
+  function formatSize(mb?: number | null): string | null {
+    if (!mb || mb <= 0) return null;
+    return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb} MB`;
+  }
+
   async function copyUrl() {
     if (!item?.webpage_url) return;
     await navigator.clipboard.writeText(item.webpage_url);
@@ -257,16 +283,10 @@ function formatSize(mb?: number | null): string | null {
 
     <div class="info-col">
       <div class="title" title={item.title}>{item.title}</div>
-
       <div class="meta-row">
-        <span class="uploader">
-          <User size={12} />
-          <span>{item.uploader}</span>
-        </span>
+        <span class="uploader"><User size={12} /><span>{item.uploader}</span></span>
         <span class="source-pill">{item.extractor}</span>
-        {#if playlistIndex}
-          <span class="pl-badge">Playlist #{playlistIndex}</span>
-        {/if}
+        {#if playlistIndex}<span class="pl-badge">Playlist #{playlistIndex}</span>{/if}
       </div>
 
       <div class="actions-row">
@@ -278,43 +298,24 @@ function formatSize(mb?: number | null): string | null {
             loadDetailedFormats();
             showFormatsPanel = !showFormatsPanel;
           }}
-          title="Select Video, Audio, MP3 or Subtitles"
         >
           <SlidersHorizontal size={13} />
           <span>{currentFormat?.label ?? 'Formats'}</span>
         </button>
 
-        <button
-          type="button"
-          class="ext-btn"
-          class:active-info={showDescription}
-          onclick={toggleDescription}
-          title="Show / hide description"
-        >
+        <button type="button" class="ext-btn" class:active-info={showDescription} onclick={toggleDescription} title="Description">
           <Info size={14} />
         </button>
-
         <button type="button" class="ext-btn" onclick={copyUrl} title="Copy URL">
-          {#if copied}
-            <Check size={14} color="#10b981" />
-          {:else}
-            <Copy size={14} />
-          {/if}
+          {#if copied}<Check size={14} color="#10b981" />{:else}<Copy size={14} />{/if}
         </button>
-
         <button type="button" class="ext-btn" onclick={() => item?.webpage_url && openUrl(item.webpage_url)} title="Open in browser">
           <ExternalLink size={14} />
         </button>
-
         <button
           type="button"
           class="dl-btn"
-          onclick={() =>
-            onDownload(
-              item,
-              currentFormat,
-              Object.keys(selectedSubs).filter((k) => selectedSubs[k])
-            )}
+          onclick={() => onDownload(item, currentFormat, Object.keys(selectedSubs).filter((k) => selectedSubs[k]))}
         >
           <Download size={14} />
           <span>Download</span>
@@ -322,17 +323,10 @@ function formatSize(mb?: number | null): string | null {
       </div>
 
       {#if showDescription}
-        <div class="desc-box">
-          {#if isLoadingDesc}
-            Loading description...
-          {:else}
-            {item.description || loadedDescription}
-          {/if}
-        </div>
+        <div class="desc-box">{isLoadingDesc ? 'Loading description...' : item.description || loadedDescription}</div>
       {/if}
     </div>
   </div>
-
   {#if showFormatsPanel}
     <div class="formats-drawer">
       <div class="drawer-tabs">
@@ -340,7 +334,10 @@ function formatSize(mb?: number | null): string | null {
           type="button"
           class="d-tab"
           class:active={activeFormatTab === 'video'}
-          onclick={() => (activeFormatTab = 'video')}
+          onclick={() => {
+            activeFormatTab = 'video';
+            if (downloadMode === 'audio_only' || downloadMode === 'mp3') downloadMode = 'muxed';
+          }}
         >
           <Film size={14} />
           <span>Video</span>
@@ -362,7 +359,10 @@ function formatSize(mb?: number | null): string | null {
           type="button"
           class="d-tab"
           class:active={activeFormatTab === 'mp3'}
-          onclick={() => (activeFormatTab = 'mp3')}
+          onclick={() => {
+            activeFormatTab = 'mp3';
+            downloadMode = 'mp3';
+          }}
         >
           <FileAudio size={14} />
           <span>MP3</span>
@@ -382,45 +382,80 @@ function formatSize(mb?: number | null): string | null {
       </div>
 
       {#if activeFormatTab === 'video'}
+        <div class="lang-strip">
+          <span class="lang-lbl">MODE</span>
+          <button
+            type="button"
+            class="lang-pill"
+            class:active={downloadMode === 'muxed'}
+            onclick={() => (downloadMode = 'muxed')}
+          >
+            Video + Audio
+          </button>
+          <button
+            type="button"
+            class="lang-pill"
+            class:active={downloadMode === 'video_only'}
+            onclick={() => (downloadMode = 'video_only')}
+          >
+            Solo Video
+          </button>
+        </div>
+
         <div class="fmt-grid grid-4">
           {#each videoOptions as fmt (fmt.format_id)}
-            <label class="fmt-tile" class:checked={selectedFormatId === fmt.format_id}>
+            <label class="fmt-tile" class:checked={selectedVideoId === fmt.format_id}>
               <div class="tile-top">
                 <div class="tile-left">
                   <input
                     type="radio"
-                    name={`fmt-${item.id}`}
+                    name={`vid-${item.id}`}
                     value={fmt.format_id}
-                    bind:group={selectedFormatId}
+                    bind:group={selectedVideoId}
+                    onchange={() => {
+                      if (downloadMode !== 'video_only') downloadMode = 'muxed';
+                    }}
                   />
                   <span class="res-txt">{fmt.resolution ?? fmt.label}</span>
                 </div>
                 <div class="tile-badges">
-                  {#if fmt.is_hdr}
-                    <span class="b-hdr">HDR</span>
-                  {/if}
-                  {#if fmt.is_best}
-                    <span class="b-best">Best</span>
-                  {/if}
-                  {#if fmt.vcodec}
-                    <span class="b-codec">{fmt.vcodec}</span>
-                  {/if}
+                  {#if fmt.is_hdr}<span class="b-hdr">HDR</span>{/if}
+                  {#if fmt.is_best}<span class="b-best">Best</span>{/if}
+                  {#if fmt.vcodec}<span class="b-codec">{fmt.vcodec}</span>{/if}
                 </div>
               </div>
               <div class="tile-bot">
                 <span class="size-txt">{formatSize(fmt.filesize_mb) ?? fmt.ext.toUpperCase()}</span>
-
-                {#if fmt.fps}
-                  <span class="fps-pill">{fmt.fps} fps</span>
-                {/if}
+                <div class="mini-pills">
+                  <span class="fps-pill">{fmt.has_audio ? 'V+A' : 'Solo Video'}</span>
+                  {#if fmt.fps}<span class="fps-pill">{fmt.fps} fps</span>{/if}
+                </div>
               </div>
             </label>
           {/each}
         </div>
       {:else if activeFormatTab === 'audio'}
-        {#if availableAudioLangs.length > 0}
-          <div class="lang-strip">
-            <span class="lang-lbl">AUDIO TRACK</span>
+        <div class="lang-strip">
+          <span class="lang-lbl">MODE</span>
+          <button
+            type="button"
+            class="lang-pill"
+            class:active={downloadMode !== 'audio_only'}
+            onclick={() => (downloadMode = 'muxed')}
+          >
+            Unisci al Video
+          </button>
+          <button
+            type="button"
+            class="lang-pill"
+            class:active={downloadMode === 'audio_only'}
+            onclick={() => (downloadMode = 'audio_only')}
+          >
+            Solo Audio
+          </button>
+
+          {#if availableAudioLangs.length > 0}
+            <span class="lang-lbl" style="margin-left: 8px;">AUDIO TRACK</span>
             <button
               type="button"
               class="lang-pill"
@@ -439,26 +474,25 @@ function formatSize(mb?: number | null): string | null {
                 {l.label}
               </button>
             {/each}
-          </div>
-        {/if}
+          {/if}
+        </div>
 
         <div class="fmt-grid grid-3">
           {#each filteredAudioOptions as aud (aud.format_id)}
-            <label class="fmt-tile" class:checked={selectedFormatId === aud.format_id}>
+            <label class="fmt-tile" class:checked={selectedAudioId === aud.format_id}>
               <div class="tile-top">
                 <div class="tile-left">
                   <input
                     type="radio"
-                    name={`fmt-${item.id}`}
+                    name={`aud-${item.id}`}
                     value={aud.format_id}
-                    bind:group={selectedFormatId}
+                    bind:group={selectedAudioId}
                   />
                   <span class="res-txt">{aud.abr}kbps</span>
                 </div>
               </div>
               <div class="tile-bot">
                 <span class="size-txt">{formatSize(aud.filesize_mb) ?? aud.lang_label}</span>
-
                 <div class="mini-pills">
                   <span class="fps-pill">{aud.abr} kbps</span>
                   <span class="fps-pill">{aud.codec}</span>
@@ -470,20 +504,19 @@ function formatSize(mb?: number | null): string | null {
       {:else if activeFormatTab === 'mp3'}
         <div class="fmt-grid grid-4">
           {#each mp3Options as mp3 (mp3.format_id)}
-            <label class="fmt-tile" class:checked={selectedFormatId === mp3.format_id}>
+            <label class="fmt-tile" class:checked={selectedMp3Id === mp3.format_id}>
               <div class="tile-top">
                 <div class="tile-left">
                   <input
                     type="radio"
-                    name={`fmt-${item.id}`}
+                    name={`mp3-${item.id}`}
                     value={mp3.format_id}
-                    bind:group={selectedFormatId}
+                    bind:group={selectedMp3Id}
+                    onchange={() => (downloadMode = 'mp3')}
                   />
                   <span class="res-txt">{mp3.resolution}</span>
                 </div>
-                {#if mp3.is_best}
-                  <span class="b-best">Best</span>
-                {/if}
+                {#if mp3.is_best}<span class="b-best">Best</span>{/if}
               </div>
               <div class="tile-bot">
                 <span class="size-txt">MP3 Audio</span>
@@ -495,24 +528,23 @@ function formatSize(mb?: number | null): string | null {
       {:else}
         <div class="fmt-grid grid-3">
           {#each subtitleOptions as sub (sub.lang)}
-<label class="fmt-tile sub-tile" class:checked={!!selectedSubs[sub.lang]}>
-  <div class="tile-left">
-    <input type="checkbox" bind:checked={selectedSubs[sub.lang]} />
-    <span class="res-txt">{sub.name}</span>
-  </div>
-  <div class="mini-pills">
-    {#if sub.is_auto}
-      <span class="b-auto">Auto</span>
-    {/if}
-    <span class="fps-pill">{sub.ext}</span>
-  </div>
-</label>
+            <label class="fmt-tile sub-tile" class:checked={!!selectedSubs[sub.lang]}>
+              <div class="tile-left">
+                <input type="checkbox" bind:checked={selectedSubs[sub.lang]} />
+                <span class="res-txt">{sub.name}</span>
+              </div>
+              <div class="mini-pills">
+                {#if sub.is_auto}<span class="b-auto">Auto</span>{/if}
+                <span class="fps-pill">{sub.ext}</span>
+              </div>
+            </label>
           {/each}
         </div>
       {/if}
     </div>
   {/if}
 </div>
+
 <style>
   .media-card {
     display: flex;
@@ -631,7 +663,7 @@ function formatSize(mb?: number | null): string | null {
   .b-best { background: #fef3c7; color: #b45309; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
   .b-codec { font-size: 11px; font-weight: 700; color: #1e293b; }
   .fps-pill { background: #f1f5f9; color: #64748b; font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 4px; }
-  .b-auto {
+.b-auto {
   background: #e0f2fe;
   color: #0369a1;
   font-size: 9.5px;
