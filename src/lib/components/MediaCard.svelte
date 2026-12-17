@@ -189,7 +189,10 @@ export interface SubtitleOption {
   $effect(() => {
     if (currentFormat && onFormatChange) onFormatChange(item.id, currentFormat);
   });
-
+function formatSize(mb?: number | null): string | null {
+  if (!mb || mb <= 0) return null;
+  return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb} MB`;
+}
   async function copyUrl() {
     if (!item?.webpage_url) return;
     await navigator.clipboard.writeText(item.webpage_url);
@@ -405,7 +408,8 @@ export interface SubtitleOption {
                 </div>
               </div>
               <div class="tile-bot">
-                <span class="size-txt">{fmt.filesize_mb ? `${fmt.filesize_mb} MB` : fmt.ext.toUpperCase()}</span>
+                <span class="size-txt">{formatSize(fmt.filesize_mb) ?? fmt.ext.toUpperCase()}</span>
+
                 {#if fmt.fps}
                   <span class="fps-pill">{fmt.fps} fps</span>
                 {/if}
@@ -453,7 +457,8 @@ export interface SubtitleOption {
                 </div>
               </div>
               <div class="tile-bot">
-                <span class="size-txt">{aud.filesize_mb ? `${aud.filesize_mb} MB` : aud.lang_label}</span>
+                <span class="size-txt">{formatSize(aud.filesize_mb) ?? aud.lang_label}</span>
+
                 <div class="mini-pills">
                   <span class="fps-pill">{aud.abr} kbps</span>
                   <span class="fps-pill">{aud.codec}</span>
