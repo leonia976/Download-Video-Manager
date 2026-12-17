@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { X, Search, Terminal } from '@lucide/svelte';
+  import { t } from '$lib/i18n.svelte';
 
   export interface LogEntry {
     ts: string;
@@ -112,8 +113,8 @@
     >
       <div class="header">
         <Terminal size={17} color="#00aeec" />
-        <span>Real-time Logs</span>
-        <button class="close-btn" onclick={closeModal} title="Close">
+        <span>{t('logs.title')}</span>
+        <button class="close-btn" onclick={closeModal} title={t('about.close')}>
           <X size={16} />
         </button>
       </div>
@@ -121,7 +122,7 @@
       <div class="toolbar">
         <div class="search-box">
           <Search size={13} color="#9ca3af" />
-          <input type="text" bind:value={filterText} placeholder="Filter by keyword..." />
+          <input type="text" bind:value={filterText} placeholder={t('logs.filter_placeholder')} />
           {#if filterText}
             <button class="clear-x" onclick={() => (filterText = '')}>
               <X size={12} />
@@ -130,19 +131,19 @@
         </div>
 
         <select class="level-select" bind:value={levelFilter}>
-          <option value="ALL">ALL</option>
-          <option value="DEBUG">DEBUG</option>
-          <option value="INFO">INFO</option>
-          <option value="WARN">WARN</option>
-          <option value="ERROR">ERROR</option>
+          <option value="ALL">{t('logs.level_all')}</option>
+          <option value="DEBUG">{t('logs.level_debug')}</option>
+          <option value="INFO">{t('logs.level_info')}</option>
+          <option value="WARN">{t('logs.level_warn')}</option>
+          <option value="ERROR">{t('logs.level_error')}</option>
         </select>
 
-        <button class="open-file-btn" onclick={openLogFolder}>Open Log Folder</button>
+        <button class="open-file-btn" onclick={openLogFolder}>{t('logs.open_folder')}</button>
       </div>
 
       <div class="console">
         {#if filteredLogs.length === 0}
-          <div class="empty">No logs recorded yet.</div>
+          <div class="empty">{t('logs.empty')}</div>
         {:else}
           {#each filteredLogs as entry, i (i)}
             <div class="log-item">
@@ -158,15 +159,16 @@
       <div class="footer">
         <label class="chk">
           <input type="checkbox" bind:checked={writeFileLog} />
-          <span>Save logs to file</span>
+          <span>{t('logs.save_to_file')}</span>
         </label>
         <span class="size-badge">{logSizeKb}</span>
 
-        <button class="clear-btn" onclick={clearAllLogs}>Clear Real-time Logs</button>
+        <button class="clear-btn" onclick={clearAllLogs}>{t('logs.clear')}</button>
       </div>
     </div>
   </div>
 {/if}
+
 
 <style>
   .backdrop {

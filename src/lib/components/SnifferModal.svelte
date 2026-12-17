@@ -3,6 +3,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { X, Radar, Play, Square, Download, Copy, Check, Trash2 } from '@lucide/svelte';
+  import { t } from '$lib/i18n.svelte';
 
   export interface StreamVariant {
     label: string;
@@ -65,7 +66,6 @@
         const p = event.payload;
         if (streams.some((s) => s.url === p.url)) return;
 
-        // Ignora sub-playlist se abbiamo già catturato il Master che le contiene
         if (!p.is_master && streams.some((s) => s.variants?.some((v) => v.url === p.url))) {
           return;
         }
@@ -80,14 +80,12 @@
           variants: p.variants || []
         };
 
-        // Se arriva il Master dopo una sub-playlist, rimuove i duplicati inferiori
         let filtered = streams;
         if (p.is_master && p.variants.length > 0) {
           const variantUrls = new Set(p.variants.map((v) => v.url));
           filtered = streams.filter((s) => !variantUrls.has(s.url));
         }
 
-        // Posiziona sempre i flussi Master in cima alla lista
         streams = p.is_master ? [newItem, ...filtered] : [...filtered, newItem];
       });
     })();
@@ -152,22 +150,21 @@
       <div class="modal-header">
         <div class="title-wrap">
           <Radar size={16} color="#00aeec" />
-          <span>Sniffer Web Streams (HLS/DASH/MP4)</span>
+          <span>{t('sniffer.title')}</span>
           {#if isSniffing}
-            <span class="live-badge">Listening...</span>
+            <span class="live-badge">{t('sniffer.listening')}</span>
           {/if}
         </div>
-        <button class="close-btn" onclick={closeModal} title="Close">
+        <button class="close-btn" onclick={closeModal} title={t('about.close')}>
           <X size={16} />
         </button>
       </div>
-
-       <div class="bar-row">
+      <div class="bar-row">
         <div class="url-box">
           <input
             type="text"
             bind:value={targetUrl}
-            placeholder="Paste the URL of the webpage to be analyzed (eX. https://...)"
+            placeholder={t('sniffer.placeholder')}
             onkeydown={(e) => e.key === 'Enter' && toggleSniffer()}
           />
           {#if targetUrl}
@@ -189,10 +186,10 @@
         >
           {#if isSniffing}
             <Square size={13} />
-            <span>Stop</span>
+            <span>{t('sniffer.stop')}</span>
           {:else}
             <Play size={13} />
-            <span>Start Sniffer</span>
+            <span>{t('sniffer.start')}</span>
           {/if}
         </button>
         {#if streams.length > 0}
@@ -200,13 +197,12 @@
             type="button"
             class="clear-btn"
             onclick={() => (streams = [])}
-            title="Clear list"
+            title={t('search.clear')}
           >
             <Trash2 size={14} />
           </button>
         {/if}
       </div>
-
 
       {#if errorMsg}
         <div class="err-banner">{errorMsg}</div>
@@ -216,8 +212,8 @@
         {#if streams.length === 0}
           <div class="empty">
             {isSniffing
-              ? 'Analyzing the page in the background... Please wait a few seconds for the player to start the stream.'
-              : 'Enter the URL of a page containing an embedded video and press Start Sniffer.'}
+              ? t('sniffer.empty_listening')
+              : t('sniffer.empty_idle')}
           </div>
         {:else}
           {#each streams as s (s.id)}
@@ -235,7 +231,7 @@
                       <button
                         type="button"
                         class="res-pill"
-                        title="Download to {v.label}"
+                        title="{t('card.download')} {v.label}"
                         onclick={() => {
                           onDownloadStream({
                             ...s,
@@ -258,7 +254,7 @@
                   type="button"
                   class="act-btn"
                   onclick={() => copyUrl(s.url, s.id)}
-                  title="Copy direct URL"
+                  title={t('sniffer.copy_url')}
                 >
                   {#if copiedId === s.id}
                     <Check size={14} color="#10b981" />
@@ -275,7 +271,7 @@
                   }}
                 >
                   <Download size={14} />
-                  <span>{s.isMaster ? 'Auto (Max)' : 'Download'}</span>
+                  <span>{s.isMaster ? t('sniffer.auto_max') : t('card.download')}</span>
                 </button>
               </div>
             </div>
@@ -285,6 +281,7 @@
     </div>
   </div>
 {/if}
+
 <style>
   .backdrop {
     position: fixed;

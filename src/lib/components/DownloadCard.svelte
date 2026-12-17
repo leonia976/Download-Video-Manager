@@ -11,6 +11,7 @@
     PlaySquare,
     Package
   } from '@lucide/svelte';
+  import { t } from '$lib/i18n.svelte';
 
   export interface DownloadTask {
     taskId: string;
@@ -19,7 +20,7 @@
     thumbnail: string;
     formatId: string;
     formatLabel: string;
-    status: 'downloading' | 'paused' | 'merging' | 'completed' | 'error';
+    status: 'queued' | 'downloading' | 'paused' | 'merging' | 'completed' | 'error';
     progress: number;
     speed: string;
     eta: string;
@@ -119,24 +120,24 @@
         </button>
 
         {#if task.status === 'downloading'}
-          <button class="ctrl-btn" onclick={() => onPause?.(task)} title="Pausa">
+          <button class="ctrl-btn" onclick={() => onPause?.(task)} title={t('dl.pause_all')}>
             <Pause size={13} />
           </button>
-          <button class="ctrl-btn cancel" onclick={() => onCancel?.(task)} title="Annulla e rimuovi">
+          <button class="ctrl-btn cancel" onclick={() => onCancel?.(task)} title={t('dl.cancel_all')}>
             <X size={13} />
           </button>
         {:else if task.status === 'paused'}
-          <button class="ctrl-btn resume" onclick={() => onResume?.(task)} title="Riprendi">
+          <button class="ctrl-btn resume" onclick={() => onResume?.(task)} title={t('dl.resume_all')}>
             <Play size={13} />
           </button>
-          <button class="ctrl-btn cancel" onclick={() => onCancel?.(task)} title="Annulla e rimuovi">
+          <button class="ctrl-btn cancel" onclick={() => onCancel?.(task)} title={t('dl.cancel_all')}>
             <X size={13} />
           </button>
         {:else if task.status === 'error'}
-          <button class="ctrl-btn resume" onclick={() => onResume?.(task)} title="Riprova">
+          <button class="ctrl-btn resume" onclick={() => onResume?.(task)} title={t('dl.resume_all')}>
             <Play size={13} />
           </button>
-          <button class="ctrl-btn cancel" onclick={() => onCancel?.(task)} title="Rimuovi">
+          <button class="ctrl-btn cancel" onclick={() => onCancel?.(task)} title={t('dl.cancel_all')}>
             <X size={13} />
           </button>
         {/if}
@@ -152,13 +153,13 @@
       <div class="done-row">
         <span class="done-badge">
           <CheckCircle2 size={13} />
-          <span>Completed {task.sizeStr ? `(${task.sizeStr})` : ''}</span>
+          <span>{t('dl.completed')} {task.sizeStr ? `(${task.sizeStr})` : ''}</span>
         </span>
 
         {#if task.filePath}
-          <button class="open-btn" onclick={openDownloadedFile} title="Riproduci file">
+          <button class="open-btn" onclick={openDownloadedFile} title={t('dl.open')}>
             <Play size={13} />
-            <span>Open</span>
+            <span>{t('dl.open')}</span>
           </button>
         {/if}
       </div>
@@ -167,7 +168,8 @@
         <div
           class="progress-fill"
           class:paused-fill={task.status === 'paused'}
-          class:indeterminate={task.status === 'downloading' && task.progress === 0}
+          class:merging-fill={task.status === 'merging'}
+          class:indeterminate={(task.status === 'downloading' && task.progress === 0) || task.status === 'merging'}
           style="width: {task.progress}%"
         ></div>
       </div>
@@ -175,18 +177,20 @@
       <div class="stats-row">
         <span>
           {#if task.status === 'merging'}
-            Unione audio/video con FFmpeg...
+            {task.speed || t('dl.ffmpeg_processing')}
           {:else if task.status === 'paused'}
-            In pausa ({task.progress.toFixed(1)}%)
+            {t('dl.paused')} ({task.progress.toFixed(1)}%)
           {:else if task.progress === 0}
-            Connessione / Elaborazione...
+            {t('dl.connecting')}
           {:else}
             {task.progress.toFixed(1)}%
           {/if}
         </span>
         <span>{task.sizeStr}</span>
-        <span class="speed-txt" class:paused-txt={task.status === 'paused'}>{task.speed}</span>
-        <span>ETA {task.eta}</span>
+        <span class="speed-txt" class:paused-txt={task.status === 'paused'} class:merging-txt={task.status === 'merging'}>
+          {task.status === 'merging' ? 'FFmpeg' : task.speed}
+        </span>
+        <span>{task.status === 'merging' ? t('dl.wait') : `ETA ${task.eta}`}</span>
       </div>
     {/if}
   </div>
@@ -391,4 +395,6 @@
   .thumb-placeholder.aria2-badge {
     color: #00aeec;
   }
+    .progress-fill.merging-fill { background: #f59e0b; }
+  .speed-txt.merging-txt { color: #d97706; font-weight: 600; }
 </style>

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { Plus, PlaySquare, ExternalLink, Trash2, ListVideo, X } from '@lucide/svelte';
+  import { t } from '$lib/i18n.svelte';
 
   export interface SavedChannel {
     id: string;
@@ -38,7 +39,7 @@
     if (!cleanUrl) return;
 
     const isPl = cleanUrl.includes('list=');
-    const label = newName.trim() || (isPl ? 'Playlist saved' : 'Channel saved');
+    const label = newName.trim() || (isPl ? t('pl.saved_playlist') : t('pl.saved_channel'));
 
     const entry: SavedChannel = {
       id: `${Date.now()}`,
@@ -64,7 +65,7 @@
       <input
         type="text"
         bind:value={newName}
-        placeholder="Playlist or Channel name..."
+        placeholder={t('pl.name_placeholder')}
       />
       {#if newName}
         <button type="button" class="clear-btn" onclick={() => (newName = '')} title="Clear">
@@ -78,7 +79,7 @@
         type="text"
         bind:value={newUrl}
         onkeydown={(e) => e.key === 'Enter' && addEntry()}
-        placeholder="Paste playlist or channel URL..."
+        placeholder={t('pl.url_placeholder')}
       />
       {#if newUrl}
         <button type="button" class="clear-btn" onclick={() => (newUrl = '')} title="Clear">
@@ -89,7 +90,7 @@
 
     <button class="add-btn" disabled={!newUrl.trim()} onclick={addEntry}>
       <Plus size={15} />
-      <span>Add</span>
+      <span>{t('pl.add')}</span>
     </button>
   </div>
 
@@ -98,7 +99,7 @@
     {#if items.length === 0}
       <div class="empty">
         <ListVideo size={28} color="#cbd5e1" />
-        <span>No saved channels or playlists. Add one above to explore it with a single click..</span>
+        <span>{t('pl.empty')}</span>
       </div>
     {:else}
       {#each items as item (item.id)}
@@ -119,14 +120,14 @@
             <button
               class="icon-btn"
               onclick={() => openUrl(item.url)}
-              title="Open in browser"
+              title={t('pl.open_browser')}
             >
               <ExternalLink size={14} />
             </button>
             <button class="explore-btn" onclick={() => onExplore(item.url)}>
-              Explore videos
+              {t('pl.explore')}
             </button>
-            <button class="del-btn" onclick={() => removeEntry(item.id)} title="Remove">
+            <button class="del-btn" onclick={() => removeEntry(item.id)} title={t('pl.remove')}>
               <Trash2 size={14} />
             </button>
           </div>
@@ -135,6 +136,7 @@
     {/if}
   </div>
 </div>
+
 
 <style>
   .playlists-page {

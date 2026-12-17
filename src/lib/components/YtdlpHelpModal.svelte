@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { X, Search } from '@lucide/svelte';
+  import { t } from '$lib/i18n.svelte';
 
   let { open = $bindable(false) }: { open: boolean } = $props();
   let helpText = $state('Loading yt-dlp --help...');
@@ -26,9 +27,10 @@
       }
 
       if (!hasLoaded) {
+        helpText = t('help.loading');
         invoke<string>('get_ytdlp_help')
           .then((res) => {
-            helpText = res.trim() ? res : 'Empty output from yt-dlp --help.';
+            helpText = res.trim() ? res : t('help.empty_output');
             hasLoaded = true;
           })
           .catch((err) => {
@@ -79,7 +81,7 @@
       onclick={(e) => e.stopPropagation()}
     >
       <div class="header">
-        <span>YT-DLP Help</span>
+        <span>{t('help.title')}</span>
 
         <div class="search">
           <Search size={13} color="#9ca3af" />
@@ -87,7 +89,7 @@
             bind:this={searchInput}
             type="text"
             bind:value={filter}
-            placeholder="Search option (e.g. --sub-langs)..."
+            placeholder={t('help.search_placeholder')}
           />
           {#if filter}
             <span class="count">{matchedLines.length}</span>
@@ -97,15 +99,16 @@
           {/if}
         </div>
 
-        <button class="close-btn" onclick={closeModal} title="Close">
+        <button class="close-btn" onclick={closeModal} title={t('about.close')}>
           <X size={16} />
         </button>
       </div>
 
-      <pre class="console">{#if matchedLines.length === 0}No matching options found.{:else}{#each matchedLines as line, i}{#each splitHighlight(line, filter) as part}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{#if i < matchedLines.length - 1}{'\n'}{/if}{/each}{/if}</pre>
+      <pre class="console">{#if matchedLines.length === 0}{t('help.no_matches')}{:else}{#each matchedLines as line, i}{#each splitHighlight(line, filter) as part}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{#if i < matchedLines.length - 1}{'\n'}{/if}{/each}{/if}</pre>
     </div>
   </div>
 {/if}
+
 
 
 <style>

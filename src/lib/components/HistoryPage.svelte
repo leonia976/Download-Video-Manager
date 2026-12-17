@@ -11,6 +11,7 @@
     ExternalLink,
     PlaySquare
   } from '@lucide/svelte';
+  import { t } from '$lib/i18n.svelte';
 
   export interface HistoryEntry {
     id: string;
@@ -50,7 +51,7 @@
 
   async function openFile(path: string) {
     if (!path || !path.trim()) {
-      alert('File path not recorded for this entry.');
+      alert(t('hist.no_path'));
       return;
     }
     try {
@@ -63,7 +64,7 @@
           return;
         } catch {}
       }
-      alert(`Unable to open the file:\n${path}\n\nIt may have been moved or deleted.`);
+      alert(`${t('hist.open_error')}\n${path}\n\n${t('hist.moved_or_deleted')}`);
     }
   }
 
@@ -84,14 +85,14 @@
       <input
         type="text"
         bind:value={filterText}
-        placeholder="Filter by title or link in the history..."
+        placeholder={t('hist.filter_placeholder')}
       />
     </div>
 
     {#if entries.length > 0}
       <button class="clear-btn" onclick={onClear}>
         <Trash2 size={13} />
-        <span>Clear history</span>
+        <span>{t('hist.clear')}</span>
       </button>
     {/if}
   </div>
@@ -100,7 +101,7 @@
     {#if filteredEntries.length === 0}
       <div class="empty">
         <History size={28} color="#cbd5e1" />
-        <span>No downloads in history.</span>
+        <span>{t('hist.empty')}</span>
       </div>
     {:else}
       {#each filteredEntries as item (item.id)}
@@ -138,7 +139,7 @@
               <button
                 class="icon-action requeue"
                 onclick={() => onRequeue(item)}
-                title="Re-queue download"
+                title={t('hist.requeue')}
               >
                 <RotateCcw size={14} />
               </button>
@@ -146,7 +147,7 @@
               <button
                 class="icon-action"
                 onclick={() => copyLink(item)}
-                title="Copy link"
+                title={t('hist.copy_link')}
               >
                 {#if copiedId === item.id}
                   <Check size={14} color="#059669" />
@@ -158,20 +159,20 @@
               <button
                 class="icon-action"
                 onclick={() => openUrl(item.url)}
-                title="Open link in browser"
+                title={t('pl.open_browser')}
               >
                 <ExternalLink size={14} />
               </button>
             {/if}
 
             {#if item.file_path}
-              <button class="play-btn" onclick={() => openFile(item.file_path)} title="Play file">
+              <button class="play-btn" onclick={() => openFile(item.file_path)} title={t('dl.open')}>
                 <Play size={13} />
-                <span>Open</span>
+                <span>{t('dl.open')}</span>
               </button>
             {/if}
 
-            <button class="del-btn" onclick={() => onRemove(item.id)} title="Remove from history">
+            <button class="del-btn" onclick={() => onRemove(item.id)} title={t('hist.remove')}>
               <Trash2 size={14} />
             </button>
           </div>
@@ -180,6 +181,7 @@
     {/if}
   </div>
 </div>
+
 
 
 <style>

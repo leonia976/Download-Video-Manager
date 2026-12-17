@@ -1,6 +1,7 @@
 <script lang="ts">
   import { X } from '@lucide/svelte';
   import { openUrl } from '@tauri-apps/plugin-opener';
+  import { t } from '$lib/i18n.svelte';
 
   let { open = $bindable(false) }: { open: boolean } = $props();
 
@@ -59,7 +60,7 @@
       style="transform-origin: {originStyle};"
       onclick={(e) => e.stopPropagation()}
     >
-      <button class="close-btn" onclick={closeModal} title="Close">
+      <button class="close-btn" onclick={closeModal} title={t('about.close')}>
         <X size={18} />
       </button>
 
@@ -73,61 +74,62 @@
         </div>
         <h3 class="app-name">Download Video Manager</h3>
         <p class="subtitle">
-          Fast desktop client for downloading videos, playlists, and audio in high quality.
+          {t('about.subtitle')}
         </p>
       </div>
 
       <div class="info-list">
         <div class="info-row">
-          <span class="row-label">Created by</span>
+          <span class="row-label">{t('about.created_by')}</span>
           <span class="row-value">{creatorName}</span>
         </div>
 
         <div class="info-row">
-          <span class="row-label">Software version</span>
+          <span class="row-label">{t('about.version')}</span>
           <span class="row-value">v1.0.0</span>
         </div>
 
         <div class="info-row">
-          <span class="row-label">Extractor engine</span>
+          <span class="row-label">{t('about.engine')}</span>
           <span class="row-value">yt-dlp + FFmpeg</span>
         </div>
 
         <div class="info-row">
-          <span class="row-label">Framework</span>
+          <span class="row-label">{t('about.framework')}</span>
           <span class="row-value">Tauri v2 + Svelte 5</span>
         </div>
 
         <div class="info-row">
-          <span class="row-label">Supported sites</span>
+          <span class="row-label">{t('about.supported_sites')}</span>
           <button
             type="button"
             class="link-btn"
             onclick={() => openUrl(supportedSitesUrl)}
           >
-            Complete list (1000+)
+            {t('about.complete_list')}
           </button>
         </div>
 
         <div class="info-row">
-          <span class="row-label">Options</span>
+          <span class="row-label">{t('about.options')}</span>
           <button
             type="button"
             class="link-btn"
             onclick={() => openUrl(generalOptionsUrl)}
           >
-            yt-dlp options
+            {t('about.ytdlp_options')}
           </button>
         </div>
       </div>
 
       <div class="footer-note">
-        <div>Personal use • Based on Open Source components</div>
-        <div>Released under MIT License</div>
+        <div>{t('about.footer_personal')}</div>
+        <div>{t('about.footer_license')}</div>
       </div>
     </div>
   </div>
 {/if}
+
 
 <style>
   .backdrop {

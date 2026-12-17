@@ -2,6 +2,7 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { Minus, Square, X, Eye } from '@lucide/svelte';
   import { getVersion } from '@tauri-apps/api/app';
+  import { t } from '$lib/i18n.svelte';
 
   const appWindow = getCurrentWindow();
   let appVersion = $state('');
@@ -22,7 +23,7 @@
   $effect(() => {
     getVersion()
       .then((v) => (appVersion = v))
-      .catch(() => (appVersion = '1.2.0'));
+      .catch(() => (appVersion = '1.3.0'));
 
     loadCreator();
     window.addEventListener('storage', loadCreator);
@@ -45,23 +46,24 @@
         <span class="version-badge" data-tauri-drag-region>v{appVersion}</span>
       {/if}
       {#if creatorName}
-        <span class="creator-tag" data-tauri-drag-region>• by {creatorName}</span>
+        <span class="creator-tag" data-tauri-drag-region>• {t('titlebar.by')} {creatorName}</span>
       {/if}
     </span>
   </div>
 
   <div class="right">
-    <button class="win-btn" onclick={() => appWindow.minimize()} title="Minimizza">
+    <button class="win-btn" onclick={() => appWindow.minimize()} title={t('titlebar.minimize')}>
       <Minus size={15} />
     </button>
-    <button class="win-btn" onclick={() => appWindow.toggleMaximize()} title="Ingrandisci">
+    <button class="win-btn" onclick={() => appWindow.toggleMaximize()} title={t('titlebar.maximize')}>
       <Square size={13} />
     </button>
-    <button class="win-btn close" onclick={() => appWindow.close()} title="Chiudi">
+    <button class="win-btn close" onclick={() => appWindow.close()} title={t('titlebar.close')}>
       <X size={16} />
     </button>
   </div>
 </header>
+
 
 
 <style>

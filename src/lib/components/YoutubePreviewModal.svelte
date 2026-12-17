@@ -1,6 +1,7 @@
 <script lang="ts">
   import { X, ExternalLink, GripHorizontal } from '@lucide/svelte';
   import { openUrl } from '@tauri-apps/plugin-opener';
+  import { t } from '$lib/i18n.svelte';
 
   let {
     videoId = $bindable<string | null>(null),
@@ -37,7 +38,7 @@
     if ((e.target as HTMLElement).closest('button')) return;
     isDragging = true;
     dragStartX = e.clientX - offsetX;
-    dragStartY = e.clientY - offsetY;
+    dragStartY = e.clientY - dragStartY;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
 
@@ -71,17 +72,17 @@
         onpointerdown={startDrag}
         onpointermove={onDrag}
         onpointerup={stopDrag}
-        title="Drag to move the window"
+        title={t('preview.drag')}
       >
         <GripHorizontal size={15} color="#9ca3af" style="flex-shrink: 0;" />
-        <span class="modal-title" {title}>{title || 'Video Preview'}</span>
+        <span class="modal-title" {title}>{title || t('preview.title')}</span>
         <div class="header-actions">
           {#if url}
-            <button class="icon-btn" onclick={() => openUrl(url)} title="Open on YouTube">
+            <button class="icon-btn" onclick={() => openUrl(url)} title={t('preview.open_yt')}>
               <ExternalLink size={15} />
             </button>
           {/if}
-          <button class="icon-btn close" onclick={closeModal} title="Close preview">
+          <button class="icon-btn close" onclick={closeModal} title={t('preview.close')}>
             <X size={16} />
           </button>
         </div>
@@ -100,6 +101,7 @@
     </div>
   </div>
 {/if}
+
 
 
 <style>

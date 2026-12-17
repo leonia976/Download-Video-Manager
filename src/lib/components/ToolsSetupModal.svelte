@@ -2,6 +2,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { Sparkles, Download, X } from '@lucide/svelte';
+  import { t } from '$lib/i18n.svelte';
 
   export interface BinaryTool {
     id: string;
@@ -24,25 +25,25 @@
   let phase = $state<'prompt' | 'installing'>('prompt');
   let logs = $state<string[]>([]);
 
-  let pendingTools = $derived(tools.filter((t) => t.status !== 'ready'));
+  let pendingTools = $derived(tools.filter((tool) => tool.status !== 'ready'));
   let isReinstall = $derived(pendingTools.length === 0);
 
   let overallProgress = $derived.by(() => {
     if (tools.length === 0) return 100;
-    const sum = tools.reduce((acc, t) => acc + t.progress, 0);
+    const sum = tools.reduce((acc, tool) => acc + tool.progress, 0);
     return Math.round(sum / tools.length);
   });
 
   let activeTool = $derived(
-    tools.find((t) => t.status === 'downloading') ?? tools[tools.length - 1]
+    tools.find((tool) => tool.status === 'downloading') ?? tools[tools.length - 1]
   );
 
   async function startSetup() {
     phase = 'installing';
-    logs = ['[Init] Connecting to the Rust backend...'];
+    logs = [t('setup.log_init')];
 
     if (isReinstall) {
-      tools = tools.map((t) => ({ ...t, status: 'missing', progress: 0 }));
+      tools = tools.map((tool) => ({ ...tool, status: 'missing', progress: 0 }));
     }
 
     const unlisten = await listen<{
@@ -54,26 +55,25 @@
       const { id, status, progress, message } = event.payload;
       logs = [...logs.slice(-5), message];
 
-      tools = tools.map((t) =>
-        t.id === id
-          ? { ...t, status: status === 'extracting' ? 'downloading' : status, progress }
-          : t
+      tools = tools.map((tool) =>
+        tool.id === id
+          ? { ...tool, status: status === 'extracting' ? 'downloading' : status, progress }
+          : tool
       );
     });
 
     try {
       await invoke('install_all_tools', { force: isReinstall });
 
-      // Rilegge le versioni reali dopo l'installazione
       const statuses = await invoke<
         { id: string; installed: boolean; path: string; version: string }[]
       >('check_all_tools');
 
-      tools = tools.map((t) => {
-        const found = statuses.find((s) => s.id === t.id);
+      tools = tools.map((tool) => {
+        const found = statuses.find((s) => s.id === tool.id);
         return found
-          ? { ...t, path: found.path, version: found.version, status: 'ready', progress: 100 }
-          : t;
+          ? { ...tool, path: found.path, version: found.version, status: 'ready', progress: 100 }
+          : tool;
       });
 
       setTimeout(() => {
@@ -81,7 +81,7 @@
         phase = 'prompt';
       }, 800);
     } catch (err) {
-      logs = [...logs, `[Errore] ${err}`];
+      logs = [...logs, `[Error] ${err}`];
     } finally {
       unlisten();
     }
@@ -97,25 +97,25 @@
         <div class="card-header">
           <div class="icon-badge"><Sparkles size={18} color="#18191c" /></div>
           <div style="flex: 1;">
-            <h3>YT-DLP Component Management</h3>
-            <p>Verify, download, or update the executables managed by the app.</p>
+            <h3>{t('setup.title')}</h3>
+            <p>{t('setup.subtitle')}</p>
           </div>
-          <button class="close-x" onclick={() => (open = false)} title="Close">
+          <button class="close-x" onclick={() => (open = false)} title={t('titlebar.close')}>
             <X size={16} />
           </button>
         </div>
 
         <div class="summary-bar">
           <div>
-            <span class="meta-label">TOOL STATUS</span>
+            <span class="meta-label">{t('setup.status_lbl')}</span>
             <strong>
               {isReinstall
-                ? 'All 6 tracks are installed'
-                : `${pendingTools.length} binaries require local installation`}
+                ? t('setup.all_installed')
+                : `${pendingTools.length} ${t('setup.pending_install')}`}
             </strong>
           </div>
           <div class="right-meta">
-            <span class="meta-label">PACKAGE DIMENSIONS</span>
+            <span class="meta-label">{t('setup.size_lbl')}</span>
             <strong class="size-num">~198 MB</strong>
           </div>
         </div>
@@ -136,8 +136,8 @@
           <Download size={16} />
           <span>
             {isReinstall
-              ? 'Force reinstall / Update all'
-              : 'Download and install components'}
+              ? t('setup.reinstall_btn')
+              : t('setup.install_btn')}
           </span>
         </button>
 
@@ -145,25 +145,24 @@
         <div class="card-header">
           <div class="icon-badge"><Sparkles size={18} color="#18191c" /></div>
           <div>
-            <h3>Tool Configuration</h3>
-            <p>Installing local binary package...</p>
+            <h3>{t('setup.config_title')}</h3>
+            <p>{t('setup.config_subtitle')}</p>
           </div>
         </div>
 
         <div class="overall-box">
           <div class="overall-top">
             <div>
-              <span class="meta-label">OVERALL PROGRESS</span>
+              <span class="meta-label">{t('setup.overall_lbl')}</span>
               <div class="active-wrap">
                 <span class="circle-spinner"></span>
                 <div class="active-line">
-                  {activeTool?.name} • Downloading...
+                  {activeTool?.name} • {t('setup.downloading_lbl')}
                 </div>
               </div>
             </div>
             <div class="big-pct">{overallProgress}%</div>
           </div>
-
 
           <div class="progress-track">
             <div class="progress-fill" style="width: {overallProgress}%"></div>
@@ -171,18 +170,18 @@
 
           <div class="stage-grid">
             <div>
-              <span class="meta-label">ACTIVE INSTRUMENT</span>
+              <span class="meta-label">{t('setup.active_tool_lbl')}</span>
               <div class="stage-val">{activeTool?.name}</div>
             </div>
             <div>
-              <span class="meta-label">STATE</span>
-              <div class="stage-val">Downloading and extracting...</div>
+              <span class="meta-label">{t('setup.state_lbl')}</span>
+              <div class="stage-val">{t('setup.extracting_lbl')}</div>
             </div>
           </div>
         </div>
 
         <div class="run-list">
-          <span class="meta-label">TOOLS IN THIS SESSION</span>
+          <span class="meta-label">{t('setup.session_tools_lbl')}</span>
           {#each tools as tool}
             <div class="run-row">
               <div class="run-info">
@@ -205,6 +204,7 @@
     </div>
   </div>
 {/if}
+
 <style>
   .backdrop {
     position: fixed;

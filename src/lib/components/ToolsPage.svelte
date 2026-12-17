@@ -11,6 +11,7 @@
     Loader2
   } from '@lucide/svelte';
   import type { BinaryTool } from './ToolsSetupModal.svelte';
+  import { t } from '$lib/i18n.svelte';
 
   let {
     open = $bindable(false),
@@ -37,12 +38,12 @@
       }, 5000);
     }
   }
+
   $effect(() => {
     if (open) {
       isClosing = false;
       statusMsg = '';
       const btn = document.getElementById('nav-btn-tools');
-	  const modalH = Math.min(550, window.innerHeight * 0.92);
       if (btn) {
         const r = btn.getBoundingClientRect();
         const modalW = Math.min(640, window.innerWidth * 0.94);
@@ -84,26 +85,27 @@
         };
       });
     } catch (e) {
-      statusMsg = `Control error: ${String(e)}`;
+      statusMsg = `${t('tools.control_error')}: ${String(e)}`;
     }
   }
 
   async function updateYtdlp() {
     if (isUpdatingYtdlp) return;
     isUpdatingYtdlp = true;
-    showStatus('Updating yt-dlp & Deno......', false);
+    showStatus(t('tools.updating_msg'), false);
     try {
       const res = await invoke<string>('update_ytdlp');
-      showStatus(res || 'yt-dlp and Deno have been updated.');
+      showStatus(res || t('tools.updated_msg'));
       await refreshStatus();
     } catch (e) {
-      showStatus(`Update error: ${String(e)}`);
+      showStatus(`${t('tools.update_error')}: ${String(e)}`);
     } finally {
       isUpdatingYtdlp = false;
     }
   }
+
   async function openBinFolder() {
-    const firstWithPath = tools.find((t) => t.path && t.path.trim().length > 0);
+    const firstWithPath = tools.find((tool) => tool.path && tool.path.trim().length > 0);
     if (!firstWithPath) return;
     const folder = firstWithPath.path.replace(/\\[^\\]+$/, '');
     if (folder) {
@@ -112,8 +114,8 @@
   }
 
   function toggleAria2c() {
-    tools = tools.map((t) =>
-      t.id === 'aria2c' ? { ...t, enabled: !t.enabled } : t
+    tools = tools.map((tool) =>
+      tool.id === 'aria2c' ? { ...tool, enabled: !tool.enabled } : tool
     );
   }
 </script>
@@ -131,7 +133,7 @@
       <div class="modal-header">
         <div class="header-left">
           <Wrench size={16} color="#00aeec" />
-          <span class="modal-title">Tools</span>
+          <span class="modal-title">{t('tools.title')}</span>
         </div>
 
         <div class="header-actions">
@@ -140,14 +142,14 @@
             class="hdr-btn"
             onclick={updateYtdlp}
             disabled={isUpdatingYtdlp}
-            title="Update yt-dlp to the latest version"
+            title={t('tools.update_tip')}
           >
             {#if isUpdatingYtdlp}
               <Loader2 size={14} class="spin" />
-              <span>Update...</span>
+              <span>{t('tools.updating_btn')}</span>
             {:else}
               <RefreshCw size={14} />
-              <span>Update yt-dlp&Deno</span>
+              <span>{t('tools.update_btn')}</span>
             {/if}
           </button>
 
@@ -155,13 +157,13 @@
             type="button"
             class="hdr-btn"
             onclick={openBinFolder}
-            title="Open binaries folder"
+            title={t('tools.bin_tip')}
           >
             <FolderOpen size={14} />
-            <span>Bin folder</span>
+            <span>{t('tools.bin_btn')}</span>
           </button>
 
-          <button class="close-btn" onclick={() => closeModal()} title="Chiudi">
+          <button class="close-btn" onclick={() => closeModal()} title={t('titlebar.close')}>
             <X size={16} />
           </button>
         </div>
@@ -190,25 +192,25 @@
 
             <div class="tool-right">
               {#if tool.id === 'aria2c' && tool.status === 'ready'}
-                <label class="aria-toggle" title="Enable multi-connection acceleration">
+                <label class="aria-toggle" title={t('tools.aria_tip')}>
                   <input
                     type="checkbox"
                     checked={tool.enabled ?? false}
                     onchange={toggleAria2c}
                   />
-                  <span>Active</span>
+                  <span>{t('tools.active')}</span>
                 </label>
               {/if}
 
               {#if tool.status === 'ready'}
                 <span class="state-pill ready">
                   <CheckCircle2 size={13} />
-                  <span>Ready</span>
+                  <span>{t('tools.ready')}</span>
                 </span>
               {:else}
                 <span class="state-pill missing">
                   <AlertTriangle size={13} />
-                  <span>Missing</span>
+                  <span>{t('tools.missing')}</span>
                 </span>
               {/if}
             </div>
@@ -223,16 +225,17 @@
           onclick={() => closeModal(onOpenSetup)}
         >
           <Download size={14} />
-          <span>Help installation / Repair tools</span>
+          <span>{t('tools.repair_btn')}</span>
         </button>
 
         <button type="button" class="done-btn" onclick={() => closeModal()}>
-          Close
+          {t('titlebar.close')}
         </button>
       </div>
     </div>
   </div>
 {/if}
+
 <style>
   .backdrop {
     position: fixed;

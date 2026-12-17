@@ -162,6 +162,103 @@ fn cleanup_portable_data(app: AppHandle) -> Result<(), String> {
 }
 
 
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct LanguagePack {
+    pub code: String,
+    pub name: String,
+    pub strings: std::collections::HashMap<String, String>,
+}
+
+fn get_languages_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let base_dir = if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            if exe_dir.join("portable.txt").exists() || exe_dir.join("bin").exists() {
+                exe_dir.to_path_buf()
+            } else {
+                app.path().app_data_dir().map_err(|e| e.to_string())?
+            }
+        } else {
+            app.path().app_data_dir().map_err(|e| e.to_string())?
+        }
+    } else {
+        app.path().app_data_dir().map_err(|e| e.to_string())?
+    };
+
+    let lang_dir = base_dir.join("languages");
+    if !lang_dir.exists() {
+        std::fs::create_dir_all(&lang_dir).map_err(|e| e.to_string())?;
+    }
+    Ok(lang_dir)
+}
+
+#[tauri::command]
+fn list_custom_languages(app: tauri::AppHandle) -> Result<Vec<LanguagePack>, String> {
+    let dir = get_languages_dir(&app)?;
+    let mut packs = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                if let Ok(content) = std::fs::read_to_string(&path) {
+                    if let Ok(pack) = serde_json::from_str::<LanguagePack>(&content) {
+                        if !pack.code.trim().is_empty() && !pack.name.trim().is_empty() {
+                            packs.push(pack);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    packs.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(packs)
+}
+
+#[tauri::command]
+fn import_language_file(app: tauri::AppHandle, source_path: String) -> Result<LanguagePack, String> {
+    let content = std::fs::read_to_string(&source_path)
+        .map_err(|e| format!("Cannot read language file: {}", e))?;
+    let pack: LanguagePack = serde_json::from_str(&content)
+        .map_err(|e| format!("Invalid JSON format: {}", e))?;
+
+    let safe_code: String = pack
+        .code
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+
+    if safe_code.is_empty() || pack.name.trim().is_empty() || pack.strings.is_empty() {
+        return Err("Language file must contain 'code', 'name' and 'strings'.".into());
+    }
+
+    let dir = get_languages_dir(&app)?;
+    let dest_path = dir.join(format!("{}.json", safe_code));
+    std::fs::write(&dest_path, content)
+        .map_err(|e| format!("Failed to save language in AppData: {}", e))?;
+
+    Ok(LanguagePack {
+        code: safe_code,
+        name: pack.name.trim().to_string(),
+        strings: pack.strings,
+    })
+}
+
+#[tauri::command]
+fn delete_custom_language(app: tauri::AppHandle, code: String) -> Result<(), String> {
+    let dir = get_languages_dir(&app)?;
+    let file_path = dir.join(format!("{}.json", code.trim().to_lowercase()));
+    if file_path.exists() {
+        std::fs::remove_file(file_path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn export_language_template(dest_path: String, json_content: String) -> Result<(), String> {
+    std::fs::write(&dest_path, json_content)
+        .map_err(|e| format!("Failed to export template: {}", e))
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -175,6 +272,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             tools::check_all_tools,
+			list_custom_languages,
+            import_language_file,
+            delete_custom_language,
+            export_language_template,
             tools::install_all_tools,
             tools::get_default_download_dir,
             tools::open_folder_in_explorer,

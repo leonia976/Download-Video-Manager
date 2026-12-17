@@ -17,6 +17,7 @@
     Captions,
     SlidersHorizontal
   } from '@lucide/svelte';
+  import { t } from '$lib/i18n.svelte';
 
   export interface VideoFormatOption {
     format_id: string;
@@ -60,6 +61,7 @@
     audio_tracks?: AudioTrackOption[];
     subtitles?: SubtitleOption[];
   }
+
   let {
     item,
     selected = $bindable(),
@@ -181,7 +183,7 @@
     if (downloadMode === 'audio_only' && aud) {
       return {
         format_id: aud.format_id,
-        label: `Solo Audio • ${aud.abr}kbps (${aud.codec.toUpperCase()})`,
+        label: `${t('card.mode.audio_only')} • ${aud.abr}kbps (${aud.codec.toUpperCase()})`,
         ext: aud.codec,
         filesize_mb: aud.filesize_mb
       };
@@ -189,13 +191,13 @@
     if (downloadMode === 'video_only' && vid) {
       return {
         ...vid,
-        label: `${vid.resolution ?? vid.label} ${vid.vcodec ?? ''} • Only Video`.trim()
+        label: `${vid.resolution ?? vid.label} ${vid.vcodec ?? ''} • ${t('card.mode.video_only')}`.trim()
       };
     }
     if (vid) {
       if (vid.has_audio) return vid;
       const combinedId = aud ? `${vid.format_id}+${aud.format_id}` : `${vid.format_id}+bestaudio`;
-      const audTag = aud ? ` + ${aud.codec.toUpperCase()} ${aud.abr}k` : ' + Audio';
+      const audTag = aud ? ` + ${aud.codec.toUpperCase()} ${aud.abr}k` : ` + ${t('card.tab.audio')}`;
       const totalMb =
         vid.filesize_mb && aud?.filesize_mb
           ? Math.round((vid.filesize_mb + aud.filesize_mb) * 10) / 10
@@ -280,7 +282,6 @@
       {/if}
       <span class="duration-badge">{item.duration_str}</span>
     </div>
-
     <div class="info-col">
       <div class="title" title={item.title}>{item.title}</div>
       <div class="meta-row">
@@ -318,7 +319,7 @@
           onclick={() => onDownload(item, currentFormat, Object.keys(selectedSubs).filter((k) => selectedSubs[k]))}
         >
           <Download size={14} />
-          <span>Download</span>
+          <span>{t('card.download')}</span>
         </button>
       </div>
 
@@ -340,7 +341,7 @@
           }}
         >
           <Film size={14} />
-          <span>Video</span>
+          <span>{t('card.tab.video')}</span>
           <span class="tab-count">{videoOptions.length}</span>
         </button>
 
@@ -351,7 +352,7 @@
           onclick={() => (activeFormatTab = 'audio')}
         >
           <Music size={14} />
-          <span>Audio</span>
+          <span>{t('card.tab.audio')}</span>
           <span class="tab-count">{audioOptions.length}</span>
         </button>
 
@@ -365,7 +366,7 @@
           }}
         >
           <FileAudio size={14} />
-          <span>MP3</span>
+          <span>{t('card.tab.mp3')}</span>
           <span class="tab-count">{mp3Options.length}</span>
         </button>
 
@@ -376,7 +377,7 @@
           onclick={() => (activeFormatTab = 'subtitles')}
         >
           <Captions size={14} />
-          <span>Subtitles</span>
+          <span>{t('card.tab.subtitles')}</span>
           <span class="tab-count">{subtitleOptions.length}</span>
         </button>
       </div>
@@ -390,7 +391,7 @@
             class:active={downloadMode === 'muxed'}
             onclick={() => (downloadMode = 'muxed')}
           >
-            Video + Audio
+            {t('card.mode.muxed')}
           </button>
           <button
             type="button"
@@ -398,10 +399,9 @@
             class:active={downloadMode === 'video_only'}
             onclick={() => (downloadMode = 'video_only')}
           >
-            Only Video
+            {t('card.mode.video_only')}
           </button>
         </div>
-
         <div class="fmt-grid grid-4">
           {#each videoOptions as fmt (fmt.format_id)}
             <label class="fmt-tile" class:checked={selectedVideoId === fmt.format_id}>
@@ -427,7 +427,7 @@
               <div class="tile-bot">
                 <span class="size-txt">{formatSize(fmt.filesize_mb) ?? fmt.ext.toUpperCase()}</span>
                 <div class="mini-pills">
-                  <span class="fps-pill">{fmt.has_audio ? 'V+A' : 'Only Video'}</span>
+                  <span class="fps-pill">{fmt.has_audio ? 'V+A' : t('card.mode.video_only')}</span>
                   {#if fmt.fps}<span class="fps-pill">{fmt.fps} fps</span>{/if}
                 </div>
               </div>
@@ -443,7 +443,7 @@
             class:active={downloadMode !== 'audio_only'}
             onclick={() => (downloadMode = 'muxed')}
           >
-            Unisci al Video
+            {t('card.mode.merge_video')}
           </button>
           <button
             type="button"
@@ -451,7 +451,7 @@
             class:active={downloadMode === 'audio_only'}
             onclick={() => (downloadMode = 'audio_only')}
           >
-            Solo Audio
+            {t('card.mode.audio_only')}
           </button>
 
           {#if availableAudioLangs.length > 0}
@@ -544,6 +544,7 @@
     </div>
   {/if}
 </div>
+
 
 <style>
   .media-card {

@@ -20,6 +20,10 @@ fn default_audio_lang() -> String {
 
 #[derive(Deserialize, Clone)]
 pub struct DownloadSettings {
+#[serde(default)]
+pub video_codec: String,
+#[serde(default)]
+pub audio_codec: String,
     pub video: bool,
 	pub use_aria2c: Option<bool>,
 	pub compatible_video: Option<bool>,
@@ -128,7 +132,7 @@ pub async fn start_media_download(
         let is_exact_format = !format_id.starts_with("best") && !is_mp3_preset;
 
         let effective_format = if is_exact_format {
-            format_id.clone()
+            format!("{}/bestvideo[height<=1080]+bestaudio/best", format_id)
         } else if (!settings.video && settings.audio) || is_mp3_preset {
             match settings.audio_lang.as_str() {
                 "original" => format!("bestaudio{0}/bestaudio/best", a_codec),
@@ -143,6 +147,7 @@ pub async fn start_media_download(
                     a_codec
                 ),
             }
+
         } else {
             let h_filter = if format_id.contains("2160") {
                 "[height<=2160]"
@@ -188,6 +193,7 @@ pub async fn start_media_download(
                 ),
             }
         };
+
 
 
 
@@ -237,11 +243,38 @@ pub async fn start_media_download(
             args.push("--js-runtimes".to_string());
             args.push(format!("deno:{}", deno_path.to_string_lossy()));
         }
-        args.push("--extractor-args".to_string());
-        args.push("youtube:player_client=android_vr,tv_simply,default".to_string());
 
         if use_multistreams {
             args.push("--audio-multistreams".to_string());
+        }
+
+        let is_audio_only_container = matches!(
+            settings.container.as_str(),
+            "m4a" | "mp3" | "ogg" | "flac" | "opus" | "webm_audio"
+        ) && !settings.video;
+
+        let mut ff_args = Vec::new();
+        match settings.video_codec.as_str() {
+            "h265" => ff_args.push("-c:v libx265 -crf 22 -preset fast".to_string()),
+            "h264" => ff_args.push("-c:v libx264 -crf 20 -preset fast".to_string()),
+            "av01" => ff_args.push("-c:v libsvtav1 -crf 28 -preset 6".to_string()),
+            "vp9" | "vp9.2" => ff_args.push("-c:v libvpx-vp9 -crf 30 -b:v 0".to_string()),
+            "vp8" => ff_args.push("-c:v libvpx -crf 10 -b:v 2M".to_string()),
+            "theora" => ff_args.push("-c:v libtheora -q:v 7".to_string()),
+            _ => {}
+        }
+        match settings.audio_codec.as_str() {
+            "ac3" => ff_args.push("-c:a ac3 -b:a 384k".to_string()),
+            "eac3" => ff_args.push("-c:a eac3 -b:a 384k".to_string()),
+            "dts" => ff_args.push("-c:a dca -strict -2 -b:a 768k".to_string()),
+            "aac" | "mp4a" => ff_args.push("-c:a aac -b:a 256k".to_string()),
+            "mp3" => ff_args.push("-c:a libmp3lame -b:a 320k".to_string()),
+            "opus" => ff_args.push("-c:a libopus -b:a 192k".to_string()),
+            "vorbis" => ff_args.push("-c:a libvorbis -q:a 6".to_string()),
+            "flac" => ff_args.push("-c:a flac".to_string()),
+            "alac" => ff_args.push("-c:a alac".to_string()),
+            "wav" => ff_args.push("-c:a pcm_s16le".to_string()),
+            _ => {}
         }
 
         if is_mp3_preset {
@@ -259,18 +292,49 @@ pub async fn start_media_download(
             args.push(bitrate.to_string());
         } else if !settings.video && settings.audio {
             args.push("-x".to_string());
-            if settings.container == "mp3" || settings.container == "m4a" {
+            let target_audio_fmt = match settings.audio_codec.as_str() {
+                "flac" | "alac" | "wav" | "aiff" | "opus" | "vorbis" | "mp3" | "m4a" => {
+                    settings.audio_codec.as_str()
+                }
+                "aac" | "mp4a" => "m4a",
+                _ => match settings.container.as_str() {
+                    "ogg" => "vorbis",
+                    "webm_audio" => "opus",
+                    "m4a" | "mp3" | "flac" | "opus" => settings.container.as_str(),
+                    _ => "best",
+                },
+            };
+            if target_audio_fmt != "best" {
                 args.push("--audio-format".to_string());
-                args.push(settings.container.clone());
+                args.push(target_audio_fmt.to_string());
             }
+        } else if !ff_args.is_empty() && !is_audio_only_container {
+            let video_container = match settings.container.as_str() {
+                "mp4" | "webm" | "mkv" => settings.container.as_str(),
+                _ => "mkv",
+            };
+            if ff_args.iter().all(|a| a.starts_with("-c:a")) {
+                ff_args.insert(0, "-c:v copy".to_string());
+            }
+            if ff_args.iter().all(|a| a.starts_with("-c:v")) {
+                ff_args.push("-c:a copy".to_string());
+            }
+            args.push("--recode-video".to_string());
+            args.push(video_container.to_string());
+            args.push("--postprocessor-args".to_string());
+            args.push(format!("VideoConvertor:{}", ff_args.join(" ")));
         } else if settings.ffmpeg_merge
             && !settings.container.is_empty()
+            && !is_audio_only_container
             && (!is_exact_format || format_id.contains('+'))
         {
+            let video_container = match settings.container.as_str() {
+                "mp4" | "webm" | "mkv" => settings.container.as_str(),
+                _ => "mp4",
+            };
             args.push("--merge-output-format".to_string());
-            args.push(settings.container.clone());
+            args.push(video_container.to_string());
         }
-
 
         match settings.file_conflict.as_str() {
             "overwrite" => args.push("--force-overwrites".to_string()),
@@ -318,6 +382,9 @@ pub async fn start_media_download(
             args.push(format!("*{}-{}", s, e));
             args.push("--force-keyframes-at-cuts".to_string());
         }
+
+
+
 
 let enable_aria2c = settings.use_aria2c.unwrap_or(use_aria2c);
 let is_youtube = url.contains("youtube.com") || url.contains("youtu.be");
@@ -376,6 +443,8 @@ if enable_aria2c && aria2c_exists && !is_youtube {
 
         let app_err = app.clone();
         let tid_err = tid.clone();
+		let is_ffmpeg_active = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ffmpeg_flag_err = is_ffmpeg_active.clone();
         let stderr_handle = std::thread::spawn(move || {
             let mut err_reader = BufReader::new(stderr);
             let mut err_line = String::new();
@@ -390,7 +459,7 @@ if enable_aria2c && aria2c_exists && !is_youtube {
                         last_err = trimmed.to_string();
                     } else {
                         let mut dummy = None;
-                        parse_line(trimmed, &app_err, &tid_err, &mut dummy);
+                        parse_line(trimmed, &app_err, &tid_err, &mut dummy, &ffmpeg_flag_err);
                     }
                 }
                 err_line.clear();
@@ -406,7 +475,7 @@ if enable_aria2c && aria2c_exists && !is_youtube {
             if n == 0 {
                 break;
             }
-            parse_line(&line, &app, &tid, &mut final_file);
+            parse_line(&line, &app, &tid, &mut final_file, &is_ffmpeg_active);
             line.clear();
         }
         let status = child.wait();
@@ -510,7 +579,13 @@ if enable_aria2c && aria2c_exists && !is_youtube {
     Ok(())
 }
 
-fn parse_line(line: &str, app: &AppHandle, tid: &str, final_file: &mut Option<String>) {
+fn parse_line(
+    line: &str,
+    app: &AppHandle,
+    tid: &str,
+    final_file: &mut Option<String>,
+    ffmpeg_flag: &std::sync::atomic::AtomicBool,
+) {
     let trimmed = line.trim();
     if trimmed.is_empty() {
         return;
@@ -521,13 +596,45 @@ fn parse_line(line: &str, app: &AppHandle, tid: &str, final_file: &mut Option<St
         return;
     }
 
+    if trimmed.starts_with("[Merger]")
+        || trimmed.starts_with("[ExtractAudio]")
+        || trimmed.starts_with("[VideoConvertor]")
+        || trimmed.starts_with("[Fixup")
+    {
+        ffmpeg_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        let msg = if trimmed.starts_with("[VideoConvertor]") {
+            "FFmpeg encoding codec..."
+        } else {
+            "FFmpeg processing..."
+        };
+        let _ = app.emit(
+            "download-progress",
+            DownloadProgressPayload {
+                task_id: tid.to_string(),
+                status: "merging".into(),
+                progress: 99.0,
+                speed: msg.into(),
+                eta: "Wait...".into(),
+                size_str: "".into(),
+                file_path: None,
+                error: None,
+            },
+        );
+        return;
+    }
+
     if let Some(rest) = trimmed.strip_prefix("PROG:") {
+        if ffmpeg_flag.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
         let parts: Vec<&str> = rest.split('|').collect();
         let pct_str = parts.first().unwrap_or(&"0").replace('%', "").trim().to_string();
         let progress = pct_str.parse::<f64>().unwrap_or(0.0);
 
         let raw_speed = parts.get(1).unwrap_or(&"").trim();
-        let speed = if raw_speed == "N/A" || raw_speed == "Unknown" {
+        let speed = if progress >= 99.9 {
+            "FFmpeg starting...".to_string()
+        } else if raw_speed == "N/A" || raw_speed == "Unknown" {
             "".to_string()
         } else {
             raw_speed.to_string()
@@ -551,7 +658,7 @@ fn parse_line(line: &str, app: &AppHandle, tid: &str, final_file: &mut Option<St
             "download-progress",
             DownloadProgressPayload {
                 task_id: tid.to_string(),
-                status: "downloading".into(),
+                status: if progress >= 99.9 { "merging".into() } else { "downloading".into() },
                 progress,
                 speed,
                 eta,
@@ -560,25 +667,10 @@ fn parse_line(line: &str, app: &AppHandle, tid: &str, final_file: &mut Option<St
                 error: None,
             },
         );
-        return;
-    }
-
-    if trimmed.starts_with("[Merger]") || trimmed.starts_with("[ExtractAudio]") {
-        let _ = app.emit(
-            "download-progress",
-            DownloadProgressPayload {
-                task_id: tid.to_string(),
-                status: "merging".into(),
-                progress: 99.0,
-                speed: "FFmpeg processing...".into(),
-                eta: "00:01".into(),
-                size_str: "".into(),
-                file_path: None,
-                error: None,
-            },
-        );
     }
 }
+
+
 #[tauri::command]
 pub fn pause_or_cancel_download(task_id: String, action: String) -> Result<(), String> {
     {

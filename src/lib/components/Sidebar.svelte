@@ -3,6 +3,7 @@
     Search, ListVideo, Clock, Download,
     Wrench, Settings, Radar, Info, FolderOpen, HelpCircle, Terminal, RotateCcw
   } from '@lucide/svelte';
+  import { t } from '$lib/i18n.svelte';
 
   let {
     activeTab = 'search',
@@ -16,23 +17,23 @@
     historyCount?: number;
   } = $props();
 
-  const topItems = [
-    { id: 'search', icon: Search, label: 'Extract URL / Search' },
-    { id: 'playlists', icon: ListVideo, label: 'Playlists & Channels' },
-    { id: 'sniffer', icon: Radar, label: 'Web Traffic Sniffer' },
-    { id: 'history', icon: Clock, label: 'Chronology' },
-    { id: 'downloads', icon: Download, label: 'Download' },
-    { id: 'logs', icon: Terminal, label: 'Real-time Logs' }
-  ];
+  let topItems = $derived([
+    { id: 'search', icon: Search, label: t('nav.search') },
+    { id: 'playlists', icon: ListVideo, label: t('nav.playlists') },
+    { id: 'sniffer', icon: Radar, label: t('nav.sniffer') },
+    { id: 'history', icon: Clock, label: t('nav.history') },
+    { id: 'downloads', icon: Download, label: t('nav.downloads') },
+    { id: 'logs', icon: Terminal, label: t('nav.logs') }
+  ]);
 
-  const bottomItems = [
-    { id: 'folder', icon: FolderOpen, label: 'Open Downloads Folder' },
-    { id: 'tools', icon: Wrench, label: 'Tools' },
-    { id: 'settings', icon: Settings, label: 'YT-DLP settings' },
-    { id: 'info', icon: Info, label: 'Info' },
-    { id: 'help', icon: HelpCircle, label: 'YT-DLP Help' },
-    { id: 'reset', icon: RotateCcw, label: 'Reset App' }
-  ];
+  let bottomItems = $derived([
+    { id: 'folder', icon: FolderOpen, label: t('nav.folder') },
+    { id: 'tools', icon: Wrench, label: t('nav.tools') },
+    { id: 'settings', icon: Settings, label: t('nav.settings') },
+    { id: 'info', icon: Info, label: t('nav.about') },
+    { id: 'help', icon: HelpCircle, label: t('nav.help') },
+    { id: 'reset', icon: RotateCcw, label: t('nav.reset') }
+  ]);
 
   function selectItem(id: string) {
     onSelect?.(id);
@@ -77,9 +78,6 @@
     {/each}
   </div>
 </aside>
-
-
-
 
 <style>
 .sidebar {

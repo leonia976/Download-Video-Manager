@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n, t } from '$lib/i18n.svelte';
   import '../app.css';
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
@@ -20,6 +21,7 @@
   import YtdlpHelpModal from '$lib/components/YtdlpHelpModal.svelte';
   import LogsModal, { type LogEntry } from '$lib/components/LogsModal.svelte';
   import { untrack } from 'svelte';
+
   import {
     FolderOpen,
     FolderSearch,
@@ -246,6 +248,7 @@ function handleDownloadSniffedStream(stream: SniffedStream) {
 
     (async () => {
       try {
+	  await i18n.init();
         downloadPath = await invoke<string>('get_default_download_dir');
         const savedDir = localStorage.getItem('dvm_download_dir');
         if (savedDir) downloadPath = savedDir;
@@ -763,9 +766,9 @@ function exploreSavedUrl(url: string) {
                 onkeydown={(e) => e.key === 'Enter' && handleSearch()}
                 placeholder=" "
               />
-              <label for="main-search-input" class="floating-label">
-                Paste a URL or search for keywords...
-              </label>
+<label for="main-search-input" class="floating-label">
+  {t('search.placeholder')}
+</label>
             </div>
             {#if searchQuery}
 			{#if detectedPlaylistType}
@@ -822,7 +825,7 @@ function exploreSavedUrl(url: string) {
             {/if}
           </div>
 
-          <button class="search-submit" onclick={handleSearch} title="Analyze links or search">
+          <button class="search-submit" onclick={handleSearch} title={t('search.analyze_tip')}>
             <Search size={16} color="#ffffff" strokeWidth={2.2} />
           </button>
         </div>
@@ -859,8 +862,9 @@ function exploreSavedUrl(url: string) {
           {#if isExtracting}
 <div class="center-msg">
   <span class="dots-loader"><i></i><i></i><i></i></span>
-  <span>Metadata extraction in progress...</span>
+  <span>{t('search.extracting')}</span>
 </div>
+
           {/if}
 
           {#if extractError}
@@ -886,7 +890,7 @@ function exploreSavedUrl(url: string) {
             {/each}
           {:else if !isExtracting}
             <div class="center-msg muted">
-              Paste a link or search for keywords on YouTube and press Enter.
+              {t('search.empty')}
             </div>
           {/if}
         </div>
@@ -896,7 +900,7 @@ function exploreSavedUrl(url: string) {
           <div class="multi-bar">
             <div style="display: flex; gap: 8px;">
               <button class="sel-all-btn" onclick={toggleSelectAll}>
-                {allSelected ? 'Deselect all' : `Select all (${searchResults.length})`}
+                {allSelected ? t('search.deselect_all') : `${t('search.select_all')} (${searchResults.length})`}
               </button>
               <button
                 class="sel-all-btn"
@@ -906,29 +910,28 @@ function exploreSavedUrl(url: string) {
                   chosenFormats = {};
                 }}
               >
-                Clear list
+                {t('search.clear')}
               </button>
             </div>
 
             <div class="multi-right">
-              <span class="sel-count">{selectedItems.length} selected</span>
+              <span class="sel-count">{selectedItems.length} {t('search.selected_count')}</span>
               <button
                 class="queue-sel-btn"
                 disabled={selectedItems.length === 0}
                 onclick={queueSelectedDownloads}
               >
-                Download selected items ({selectedItems.length})
+                {t('search.download_selected')} ({selectedItems.length})
               </button>
             </div>
           </div>
         {/if}
 
-
-
       {:else if activeSidebar === 'downloads'}
         <div class="toolbar">
           <div class="path-group">
-            <span class="label">Downloads folder</span>
+            <span class="label">{t('dl.folder')}</span>
+
             <input
               type="text"
               readonly
@@ -937,7 +940,8 @@ function exploreSavedUrl(url: string) {
               title="Click to change folder"
               style="cursor: pointer;"
             />
-            <button class="folder-btn" onclick={pickDownloadFolder} title="Choose folder....">
+            <button class="folder-btn" onclick={pickDownloadFolder} title={t('dl.folder_choose')}>
+
               <FolderSearch size={15} color="#4b5563" />
             </button>
             <button class="folder-btn" onclick={openDownloadFolder} title="Open in File Explorer">
@@ -950,30 +954,28 @@ function exploreSavedUrl(url: string) {
             <div class="bulk-actions">
               <button class="bulk-btn" onclick={pauseAllDownloads} title="Pause everything">
                 <Pause size={13} />
-                <span>Break</span>
+                <span>{t('dl.pause_all')}</span>
               </button>
               <button class="bulk-btn resume" onclick={resumeAllDownloads} title="Record everything">
                 <Play size={13} />
-                <span>Resume</span>
+                <span>{t('dl.resume_all')}</span>
               </button>
               <button class="bulk-btn cancel" onclick={cancelAllDownloads} title="Cancel all">
                 <XCircle size={13} />
-                <span>Stop</span>
+                <span>{t('dl.cancel_all')}</span>
               </button>
             </div>
           {/if}
-
-         <!-- <div class="speed">Speed: {totalSpeed}</div> -->
         </div>
 
         <p class="hint">
-          Double-click a card to pause/resume, or use the quick-action buttons.
+          {t('dl.hint')}
         </p>
 
         <div class="list-area results-list">
           {#if downloadSubTab === 'downloading'}
             {#if activeDownloads.length === 0}
-              <div class="center-msg muted">No active downloads at the moment.</div>
+              <div class="center-msg muted">{t('dl.empty.active')}</div>
             {:else}
               {#each activeDownloads as task (task.taskId)}
                 <DownloadCard
@@ -986,7 +988,7 @@ function exploreSavedUrl(url: string) {
             {/if}
           {:else}
             {#if completedDownloads.length === 0}
-              <div class="center-msg muted">No files completed in this session.</div>
+              <div class="center-msg muted">{t('dl.empty.completed')}</div>
             {:else}
               {#each completedDownloads as task (task.taskId)}
                 <DownloadCard {task} />
@@ -1001,16 +1003,18 @@ function exploreSavedUrl(url: string) {
             onclick={() => (downloadSubTab = 'downloading')}
           >
             <ArrowDownCircle size={16} />
-            <span>Downloading ({activeDownloads.length})</span>
+            <span>{t('dl.tab.downloading')} ({activeDownloads.length})</span>
           </button>
           <button
             class:active={downloadSubTab === 'completed'}
             onclick={() => (downloadSubTab = 'completed')}
           >
             <CheckCircle2 size={16} />
-            <span>Completed ({completedDownloads.length})</span>
+            <span>{t('dl.tab.completed')} ({completedDownloads.length})</span>
           </button>
         </div>
+
+
 
       {:else if activeSidebar === 'history'}
         <HistoryPage

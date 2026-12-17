@@ -1,5 +1,6 @@
 <script lang="ts">
   import { X, AlertCircle, Trash2, Copy, Check } from '@lucide/svelte';
+  import { t } from '$lib/i18n.svelte';
 
   export interface ErrorLogEntry {
     id: string;
@@ -66,26 +67,26 @@
       <div class="modal-header">
         <div class="title-wrap">
           <AlertCircle size={16} color="#dc2626" />
-          <span>Error Log ({errors.length})</span>
+          <span>{t('errlog.title')} ({errors.length})</span>
         </div>
 
         <div class="actions">
           <button class="hdr-btn" onclick={copyAll} disabled={errors.length === 0}>
             {#if copied}
               <Check size={14} color="#10b981" />
-              <span>Copied</span>
+              <span>{t('errlog.copied')}</span>
             {:else}
               <Copy size={14} />
-              <span>Copy</span>
+              <span>{t('errlog.copy')}</span>
             {/if}
           </button>
 
           <button class="hdr-btn danger" onclick={() => (errors = [])} disabled={errors.length === 0}>
             <Trash2 size={14} />
-            <span>Clean</span>
+            <span>{t('errlog.clean')}</span>
           </button>
 
-          <button class="close-btn" onclick={closeModal} title="Chiudi">
+          <button class="close-btn" onclick={closeModal} title={t('titlebar.close')}>
             <X size={16} />
           </button>
         </div>
@@ -93,7 +94,7 @@
 
       <div class="list">
         {#if errors.length === 0}
-          <div class="empty">No errors recorded in this session.</div>
+          <div class="empty">{t('errlog.empty')}</div>
         {:else}
           {#each errors as err (err.id)}
             <div class="err-card">
@@ -109,6 +110,7 @@
     </div>
   </div>
 {/if}
+
 
 <style>
   .backdrop {
