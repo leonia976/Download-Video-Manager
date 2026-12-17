@@ -310,6 +310,9 @@ export const defaultEnglishStrings: Record<string, string> = {
   'reset.desc': 'All search fields, trim times, and current results will be cleared.',
   'reset.no': 'No',
   'reset.yes': 'Yes, reset',
+  'card.desc_tip': 'Description',
+  'pl.type_channel': 'Channel',
+  'pl.type_playlist': 'Playlist',
 
 };
 
