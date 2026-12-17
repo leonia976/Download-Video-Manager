@@ -20,7 +20,6 @@ export const defaultEnglishStrings: Record<string, string> = {
   'nav.about': 'Info',
   'nav.help': 'YT-DLP Help',
   'nav.reset': 'Reset App',
-
   // Search & Main Workspace
   'search.placeholder': 'Paste a URL or search for keywords...',
   'search.extracting': 'Metadata extraction in progress...',
@@ -30,7 +29,6 @@ export const defaultEnglishStrings: Record<string, string> = {
   'search.clear': 'Clear list',
   'search.download_selected': 'Download selected items',
   'search.selected_count': 'selected',
-
   // MediaCard & Tabs
   'card.download': 'Download',
   'card.tab.video': 'Video',
@@ -41,7 +39,6 @@ export const defaultEnglishStrings: Record<string, string> = {
   'card.mode.video_only': 'Video Only',
   'card.mode.audio_only': 'Audio Only',
   'card.mode.merge_video': 'Merge with Video',
-
   // Downloads Tab
   'dl.folder': 'Downloads folder',
   'dl.folder_change': 'Click to change folder',
@@ -116,7 +113,6 @@ export const defaultEnglishStrings: Record<string, string> = {
   'errlog.copy': 'Copy',
   'errlog.clean': 'Clean',
   'errlog.empty': 'No errors recorded in this session.',
-
     // Playlists Panel
   'pl.saved_playlist': 'Playlist saved',
   'pl.saved_channel': 'Channel saved',
@@ -224,7 +220,6 @@ export const defaultEnglishStrings: Record<string, string> = {
   'settings.gen.clean_portable_desc': 'Removes yt-dlp, FFmpeg, cache, history, and logs from this PC',
   'settings.gen.clean_btn': 'Clean Data',
   'settings.gen.confirm_clean': 'Confirm Clean',
-
   // Settings Modal - Audio & Video
   'settings.av.streams': 'Download streams',
   'settings.av.streams_desc': 'Select whether to include video, audio, or both',
@@ -273,7 +268,6 @@ export const defaultEnglishStrings: Record<string, string> = {
   'tools.ready': 'Ready',
   'tools.missing': 'Missing',
   'tools.repair_btn': 'Help installation / Repair tools',
-
   // Settings Modal - Subtitles & Metadata
   'settings.sub.embed': 'Include subtitles',
   'settings.sub.embed_desc': 'Insert the selected subtitles into the container',
@@ -297,6 +291,25 @@ export const defaultEnglishStrings: Record<string, string> = {
   'settings.meta.embed_desc': 'Save title, author, date, and description in the tags',
   'settings.meta.infojson': 'Save file .info.json',
   'settings.meta.infojson_desc': 'Export all raw metadata alongside the video',
+  'search.playlist_detected': 'Playlist or Radio URL detected',
+  'search.clear_search': 'Clear search',
+  'search.yt_results': 'YouTube Results',
+  'search.trim_tip': 'Optional time trim (e.g. 01:20 to 03:45)',
+  'search.trim_start': 'Start 00:00',
+  'search.trim_end': 'End 00:00',
+  'search.clear_trim': 'Clear trim times',
+  'search.analyze_btn': 'Analyze',
+  'search.ignore_btn': 'Ignore',
+  'dl.starting': 'Starting...',
+  'dl.in_queue': 'In queue...',
+  'dl.toast_completed': 'Download completed',
+  'dl.pause_all_tip': 'Pause everything',
+  'dl.resume_all_tip': 'Resume everything',
+  'dl.cancel_all_tip': 'Cancel all',
+  'reset.title': 'Reset search form?',
+  'reset.desc': 'All search fields, trim times, and current results will be cleared.',
+  'reset.no': 'No',
+  'reset.yes': 'Yes, reset',
 
 };
 
