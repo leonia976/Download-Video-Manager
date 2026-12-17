@@ -254,7 +254,7 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
                 };
 
                 let res_label = format!("{}P", height);
-                let mode_tag = if has_audio { "Video + Audio" } else { "Solo Video" };
+                let mode_tag = if has_audio { "Video + Audio" } else { "Only Video" };
                 let label = format!(
                     "{}p {}fps {} ({}) • {}",
                     height,

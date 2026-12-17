@@ -189,7 +189,7 @@
     if (downloadMode === 'video_only' && vid) {
       return {
         ...vid,
-        label: `${vid.resolution ?? vid.label} ${vid.vcodec ?? ''} • Solo Video`.trim()
+        label: `${vid.resolution ?? vid.label} ${vid.vcodec ?? ''} • Only Video`.trim()
       };
     }
     if (vid) {
@@ -398,7 +398,7 @@
             class:active={downloadMode === 'video_only'}
             onclick={() => (downloadMode = 'video_only')}
           >
-            Solo Video
+            Only Video
           </button>
         </div>
 
@@ -427,7 +427,7 @@
               <div class="tile-bot">
                 <span class="size-txt">{formatSize(fmt.filesize_mb) ?? fmt.ext.toUpperCase()}</span>
                 <div class="mini-pills">
-                  <span class="fps-pill">{fmt.has_audio ? 'V+A' : 'Solo Video'}</span>
+                  <span class="fps-pill">{fmt.has_audio ? 'V+A' : 'Only Video'}</span>
                   {#if fmt.fps}<span class="fps-pill">{fmt.fps} fps</span>{/if}
                 </div>
               </div>
