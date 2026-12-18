@@ -210,7 +210,7 @@ pub async fn start_media_download(
         let mut args = vec![
             "--encoding".to_string(),
             "utf-8".to_string(),
-            "--restrict-filenames".to_string(),
+            "--windows-filenames".to_string(),
             "--newline".to_string(),
             "--progress".to_string(),
             "--progress-template".to_string(),
