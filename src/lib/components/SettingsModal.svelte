@@ -11,7 +11,7 @@
   let compatibleVideo = $state(false);
   let isPortable = $state(false);
   let confirmingClean = $state(false);
-
+  let extraArgs = $state('');
   invoke<boolean>('is_portable_mode')
     .then((res) => (isPortable = res))
     .catch(() => (isPortable = false));
@@ -89,12 +89,12 @@
   ]);
 
   let speedSteps = $derived([
-    { value: '0', short: 'Max', label: t('settings.spd.0_lbl'), desc: t('settings.spd.0_desc') },
     { value: '1M', short: '1M', label: '1 MB/s', desc: t('settings.spd.1_desc') },
     { value: '2.5M', short: '2.5M', label: '2.5 MB/s', desc: t('settings.spd.2_desc') },
     { value: '5M', short: '5M', label: '5 MB/s', desc: t('settings.spd.5_desc') },
     { value: '10M', short: '10M', label: '10 MB/s', desc: t('settings.spd.10_desc') },
-    { value: '20M', short: '20M', label: '20 MB/s', desc: t('settings.spd.20_desc') }
+    { value: '20M', short: '20M', label: '20 MB/s', desc: t('settings.spd.20_desc') },
+    { value: '0', short: 'Max', label: t('settings.spd.0_lbl'), desc: t('settings.spd.0_desc') }
   ]);
 
   let concurrentIdx = $derived(
@@ -167,6 +167,7 @@
         if (typeof s.max_concurrent === 'number') maxConcurrent = s.max_concurrent;
         if (typeof s.speed_limit === 'string') speedLimit = s.speed_limit;
         if (typeof s.creator_name === 'string') creatorName = s.creator_name;
+		if (typeof s.extra_args === 'string') extraArgs = s.extra_args;
         if (typeof s.compatible_video === 'boolean') compatibleVideo = s.compatible_video;
       }
     } catch {}
@@ -223,6 +224,63 @@
     selectedUiLang = 'en';
     i18n.setLanguage('en');
   }
+  async function handleExportBackup() {
+    try {
+      saveAndClose();
+      const backupPayload = {
+        app: 'DownloadVideoManager',
+        version: 1,
+        settings: JSON.parse(localStorage.getItem('dvm_settings') || '{}'),
+        download_dir: localStorage.getItem('dvm_download_dir') || '',
+        ui_lang: localStorage.getItem('dvm_ui_lang') || 'en',
+        saved_playlists: JSON.parse(localStorage.getItem('dvm_saved_playlists') || '[]')
+      };
+      const dest = await saveDialog({
+        defaultPath: 'dvm-config-backup.json',
+        filters: [{ name: 'DVM Config JSON', extensions: ['json'] }],
+        title: t('settings.backup.export_title')
+      });
+      if (dest) {
+        await invoke('save_text_file', {
+          destPath: dest,
+          content: JSON.stringify(backupPayload, null, 2)
+        });
+      }
+    } catch (e) {
+      alert('Backup export error: ' + String(e));
+    }
+  }
+
+  async function handleImportBackup() {
+    try {
+      const file = await openDialog({
+        multiple: false,
+        filters: [{ name: 'DVM Config JSON', extensions: ['json'] }],
+        title: t('settings.backup.import_title')
+      });
+      if (typeof file === 'string' && file) {
+        const raw = await invoke<string>('read_text_file', { sourcePath: file });
+        const data = JSON.parse(raw);
+        if (!data || data.app !== 'DownloadVideoManager' || !data.settings) {
+          alert(t('settings.backup.invalid'));
+          return;
+        }
+        localStorage.setItem('dvm_settings', JSON.stringify(data.settings));
+        if (typeof data.download_dir === 'string' && data.download_dir) {
+          localStorage.setItem('dvm_download_dir', data.download_dir);
+        }
+        if (typeof data.ui_lang === 'string' && data.ui_lang) {
+          i18n.setLanguage(data.ui_lang);
+        }
+        if (Array.isArray(data.saved_playlists)) {
+          localStorage.setItem('dvm_saved_playlists', JSON.stringify(data.saved_playlists));
+        }
+        window.location.reload();
+      }
+    } catch (e) {
+      alert('Backup import error: ' + String(e));
+    }
+  }
 
   function saveAndClose() {
     const payload = {
@@ -247,6 +305,7 @@
       max_concurrent: maxConcurrent,
       speed_limit: speedLimit,
       compatible_video: compatibleVideo,
+	  extra_args: extraArgs.trim(),
       write_info_json: writeInfoJson
     };
     localStorage.setItem('dvm_settings', JSON.stringify(payload));
@@ -355,9 +414,34 @@
                     <Trash2 size={13} />
                   </button>
                 {/if}
-
               </div>
             </div>
+
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">{t('settings.backup.title')}</span>
+                <span class="setting-desc">{t('settings.backup.desc')}</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <button
+                  type="button"
+                  class="tools-link-btn"
+                  onclick={handleImportBackup}
+                >
+                  <Upload size={13} />
+                  <span>{t('settings.backup.import')}</span>
+                </button>
+                <button
+                  type="button"
+                  class="tools-link-btn"
+                  onclick={handleExportBackup}
+                >
+                  <FileDown size={13} />
+                  <span>{t('settings.backup.export')}</span>
+                </button>
+              </div>
+            </div>
+
             <div class="setting-row">
               <div class="setting-info">
                 <span class="setting-label">{t('settings.gen.conflict')}</span>
@@ -381,6 +465,43 @@
                 placeholder={t('settings.gen.creator_ph')}
               />
             </div>
+
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">{t('settings.gen.extra_args')}</span>
+                <span class="setting-desc">{t('settings.gen.extra_args_desc')}</span>
+              </div>
+              <div style="position: relative; display: flex; align-items: center;">
+                <input
+                  type="text"
+                  class="setting-input"
+                  style="padding-right: 28px;"
+                  bind:value={extraArgs}
+                  placeholder={t('settings.gen.extra_args_ph')}
+                />
+                {#if extraArgs}
+                  <button
+                    type="button"
+                    onclick={() => (extraArgs = '')}
+                    title={t('search.clear_search')}
+                    style="
+                      position: absolute;
+                      right: 6px;
+                      background: none;
+                      border: none;
+                      cursor: pointer;
+                      color: #9ca3af;
+                      display: flex;
+                      align-items: center;
+                      padding: 2px;
+                    "
+                  >
+                    <X size={13} />
+                  </button>
+                {/if}
+              </div>
+            </div>
+
 
             <div class="setting-row">
               <div class="setting-info">
