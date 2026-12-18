@@ -1,5 +1,6 @@
 <script lang="ts">
   import { openPath, openUrl } from '@tauri-apps/plugin-opener';
+  import DownloadHeatmap from './DownloadHeatmap.svelte';
   import {
     Play,
     Trash2,
@@ -98,6 +99,7 @@
   </div>
 
   <div class="list">
+  <DownloadHeatmap {entries} />
     {#if filteredEntries.length === 0}
       <div class="empty">
         <History size={28} color="#cbd5e1" />
@@ -181,9 +183,6 @@
     {/if}
   </div>
 </div>
-
-
-
 <style>
   .history-page {
     display: flex;
@@ -193,6 +192,7 @@
     min-width: 0; /* Impedisce alla pagina di allargarsi oltre la finestra */
     gap: 10px;
     overflow: hidden;
+    color: #f4f4f5;
   }
   .top-bar {
     display: flex;
@@ -205,30 +205,37 @@
     flex: 1;
     min-width: 0;
     height: 32px;
-    border: 1px solid var(--border-color);
+    border: 1px solid #27272a;
     border-radius: 4px;
     padding: 0 10px;
     display: flex;
     align-items: center;
     gap: 8px;
-    background: #ffffff;
+    background: #141416;
+    color: #a1a1aa;
+    transition: border-color 0.15s ease;
   }
   .search-box:focus-within {
-    border-color: var(--primary-blue);
+    border-color: var(--primary-blue, #38bdf8);
   }
   .search-box input {
     flex: 1;
     min-width: 0;
     border: none;
     outline: none;
+    background: transparent;
+    color: #f4f4f5;
     font-size: 12.5px;
+  }
+  .search-box input::placeholder {
+    color: #71717a;
   }
   .clear-btn {
     height: 32px;
     padding: 0 12px;
-    border: 1px solid #fecaca;
-    background: #fef2f2;
-    color: #dc2626;
+    border: 1px solid rgba(248, 113, 113, 0.25);
+    background: rgba(239, 68, 68, 0.1);
+    color: #f87171;
     border-radius: 4px;
     font-size: 12px;
     display: inline-flex;
@@ -236,9 +243,11 @@
     gap: 6px;
     cursor: pointer;
     flex-shrink: 0;
+    transition: all 0.12s;
   }
   .clear-btn:hover {
-    background: #fee2e2;
+    background: rgba(239, 68, 68, 0.18);
+    border-color: rgba(248, 113, 113, 0.4);
   }
   .list {
     flex: 1;
@@ -249,6 +258,7 @@
     flex-direction: column;
     gap: 8px;
     padding-bottom: 12px;
+    color-scheme: dark;
   }
   .empty {
     flex: 1;
@@ -257,46 +267,46 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    color: #9ca3af;
+    color: #71717a;
     font-size: 13px;
   }
-.row-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  min-height: 70px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
-}
-.row-card:hover {
-  border-color: var(--primary-blue);
-  background-color: #f8fcff;
-  box-shadow: 0 3px 10px rgba(0, 174, 236, 0.08);
-}
+  .row-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    min-height: 70px;
+    background: #141416;
+    border: 1px solid #27272a;
+    border-radius: 8px;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .row-card:hover {
+    border-color: rgba(56, 189, 248, 0.45);
+    background-color: #19191c;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  }
   .thumb {
     width: 96px;
     height: 54px;
     border-radius: 5px;
     overflow: hidden;
-    background: #f1f5f9;
+    background: #1c1c1f;
     flex-shrink: 0;
   }
-.thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform 0.2s ease;
-}
-.row-card:hover .thumb img {
-  transform: scale(1.06);
-}
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.2s ease;
+  }
+  .row-card:hover .thumb img {
+    transform: scale(1.06);
+  }
   .meta {
     flex: 1;
     min-width: 0;
@@ -305,25 +315,26 @@
     flex-direction: column;
     gap: 5px;
   }
-.title {
-  flex: 1;
-  min-width: 0;
-  font-size: 13.5px;
-  line-height: 1.4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  user-select: text;
-  -webkit-user-select: text;
-  cursor: text;
-}
+  .title {
+    flex: 1;
+    min-width: 0;
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: #f4f4f5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+  }
   .sub {
     display: flex;
     align-items: center;
     gap: 10px;
     min-width: 0;
     font-size: 11.5px;
-    color: #6b7280;
+    color: #a1a1aa;
   }
   /* Tronca eventuali testi/URL lunghi dentro .sub */
   .sub > span:not(.tag) {
@@ -333,8 +344,9 @@
     text-overflow: ellipsis;
   }
   .tag {
-    background: #f3f4f6;
-    color: #4b5563;
+    background: #222226;
+    border: 1px solid #2e2e33;
+    color: #a1a1aa;
     padding: 1px 6px;
     border-radius: 4px;
     flex-shrink: 0;
@@ -346,9 +358,9 @@
     flex-shrink: 0;
   }
   .icon-action {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    color: #475569;
+    background: #1c1c1f;
+    border: 1px solid #27272a;
+    color: #a1a1aa;
     width: 28px;
     height: 28px;
     border-radius: 5px;
@@ -359,17 +371,17 @@
     transition: all 0.12s;
   }
   .icon-action:hover {
-    border-color: var(--primary-blue);
-    color: var(--primary-blue);
-    background: #f0f9ff;
+    border-color: rgba(56, 189, 248, 0.4);
+    color: var(--primary-blue, #38bdf8);
+    background: rgba(56, 189, 248, 0.12);
   }
   .play-btn {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    background: #e0f5fe;
-    color: var(--primary-blue);
-    border: none;
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--primary-blue, #38bdf8);
+    border: 1px solid rgba(56, 189, 248, 0.25);
     border-radius: 5px;
     height: 28px;
     padding: 0 10px;
@@ -377,14 +389,15 @@
     font-weight: 500;
     cursor: pointer;
     margin-left: 2px;
+    transition: background 0.12s;
   }
   .play-btn:hover {
-    background: #bae6fd;
+    background: rgba(56, 189, 248, 0.24);
   }
   .del-btn {
     background: none;
     border: none;
-    color: #9ca3af;
+    color: #71717a;
     width: 28px;
     height: 28px;
     border-radius: 5px;
@@ -392,12 +405,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    transition: all 0.12s;
   }
   .del-btn:hover {
-    background: #fee2e2;
-    color: #dc2626;
+    background: rgba(239, 68, 68, 0.14);
+    color: #f87171;
   }
-    .thumb-placeholder {
+  .thumb-placeholder {
     width: 100%;
     height: 100%;
     display: flex;
@@ -405,17 +419,13 @@
     align-items: center;
     justify-content: center;
     gap: 3px;
-    background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
-    color: #94a3b8;
+    background: linear-gradient(135deg, #18181b 0%, #222226 100%);
+    color: #71717a;
     font-size: 8.5px;
     font-weight: 700;
     letter-spacing: 0.04em;
   }
-  :global(:root[data-theme='dark']) .thumb-placeholder {
-    background: linear-gradient(135deg, #1e222a 0%, #272c36 100%);
-    color: #64748b;
-  }
-
 </style>
+
 
 

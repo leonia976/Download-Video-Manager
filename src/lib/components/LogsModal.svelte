@@ -174,7 +174,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.35);
+    background: rgba(0, 0, 0, 0.72);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -186,9 +186,11 @@
     width: 820px;
     max-width: 94vw;
     height: 82vh;
-    background: #ffffff;
+    background: #141416;
+    border: 1px solid #27272a;
     border-radius: 10px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
+    color: #f4f4f5;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -208,14 +210,22 @@
     padding: 12px 16px;
     font-size: 14.5px;
     font-weight: 600;
+    color: #f4f4f5;
   }
   .close-btn {
     margin-left: auto;
     background: none;
     border: none;
     cursor: pointer;
-    color: #6b7280;
+    color: #a1a1aa;
     display: flex;
+    padding: 4px;
+    border-radius: 5px;
+    transition: all 0.12s;
+  }
+  .close-btn:hover {
+    background: #27272a;
+    color: #f4f4f5;
   }
   .toolbar {
     display: flex;
@@ -227,44 +237,66 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    border: 1px solid #d1d5db;
+    background: #1c1c1f;
+    border: 1px solid #27272a;
     border-radius: 5px;
     padding: 0 8px;
     height: 32px;
+    color: #a1a1aa;
+    transition: border-color 0.15s;
+  }
+  .search-box:focus-within {
+    border-color: #38bdf8;
   }
   .search-box input {
     flex: 1;
     border: none;
     outline: none;
+    background: transparent;
+    color: #f4f4f5;
     font-size: 12.5px;
+  }
+  .search-box input::placeholder {
+    color: #71717a;
   }
   .clear-x {
     background: none;
     border: none;
-    color: #9ca3af;
+    color: #71717a;
     cursor: pointer;
     display: flex;
   }
+  .clear-x:hover {
+    color: #f4f4f5;
+  }
   .level-select {
     height: 32px;
-    border: 1px solid #d1d5db;
+    border: 1px solid #27272a;
     border-radius: 5px;
     padding: 0 10px;
     font-size: 12.5px;
-    background: #ffffff;
+    background: #1c1c1f;
+    color: #f4f4f5;
+    color-scheme: dark;
+    outline: none;
+    cursor: pointer;
+  }
+  .level-select:focus {
+    border-color: #38bdf8;
   }
   .open-file-btn {
     height: 32px;
     padding: 0 14px;
     border: none;
     border-radius: 5px;
-    background: #00aeec;
+    background: #0284c7;
     color: #ffffff;
     font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
+    transition: background 0.12s;
   }
-  .open-file-btn:hover { background: #009cd6; }
+  .open-file-btn:hover { background: #0369a1; }
 
   .console {
     flex: 1;
@@ -281,6 +313,7 @@
     text-shadow: 0 0 4px rgba(0, 255, 65, 0.25);
     user-select: text;
     -webkit-user-select: text;
+    color-scheme: dark;
   }
   .empty {
     color: #166534;
@@ -340,14 +373,15 @@
     align-items: center;
     gap: 6px;
     font-size: 12.5px;
-    color: #374151;
+    color: #a1a1aa;
     cursor: pointer;
   }
-  .chk input { accent-color: #00aeec; }
+  .chk input { accent-color: #38bdf8; }
   .size-badge {
     font-size: 11.5px;
-    color: #6b7280;
-    background: #f3f4f6;
+    color: #a1a1aa;
+    background: #1c1c1f;
+    border: 1px solid #27272a;
     padding: 2px 8px;
     border-radius: 4px;
   }
@@ -355,14 +389,19 @@
     margin-left: auto;
     height: 30px;
     padding: 0 12px;
-    border: 1px solid #fecaca;
-    background: #ffffff;
-    color: #ef4444;
+    border: 1px solid rgba(248, 113, 113, 0.25);
+    background: rgba(239, 68, 68, 0.1);
+    color: #f87171;
     border-radius: 5px;
     font-size: 12px;
     cursor: pointer;
+    transition: all 0.12s;
   }
-  .clear-btn:hover { background: #fef2f2; }
+  .clear-btn:hover {
+    background: rgba(239, 68, 68, 0.18);
+    border-color: rgba(248, 113, 113, 0.4);
+  }
 </style>
+
 
 

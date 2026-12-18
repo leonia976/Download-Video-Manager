@@ -136,8 +136,6 @@
     {/if}
   </div>
 </div>
-
-
 <style>
   .playlists-page {
     display: flex;
@@ -145,6 +143,7 @@
     height: 100%;
     gap: 12px;
     overflow: hidden;
+    color: #f4f4f5;
   }
   .add-bar {
     display: flex;
@@ -155,14 +154,15 @@
     display: flex;
     align-items: center;
     height: 34px;
-    border: 1px solid var(--border-color);
+    border: 1px solid #27272a;
     border-radius: 4px;
     padding: 0 8px 0 10px;
-    background: #ffffff;
+    background: #141416;
     gap: 4px;
+    transition: border-color 0.15s ease;
   }
   .input-wrap:focus-within {
-    border-color: var(--primary-blue);
+    border-color: var(--primary-blue, #38bdf8);
   }
   .name-wrap {
     width: 190px;
@@ -178,11 +178,15 @@
     outline: none;
     font-size: 12.5px;
     background: transparent;
+    color: #f4f4f5;
+  }
+  .input-wrap input::placeholder {
+    color: #71717a;
   }
   .clear-btn {
     background: none;
     border: none;
-    color: #9ca3af;
+    color: #71717a;
     cursor: pointer;
     padding: 2px;
     display: inline-flex;
@@ -190,17 +194,18 @@
     justify-content: center;
     border-radius: 4px;
     flex-shrink: 0;
+    transition: all 0.12s;
   }
   .clear-btn:hover {
-    color: #dc2626;
-    background: #fee2e2;
+    color: #f87171;
+    background: rgba(239, 68, 68, 0.14);
   }
   .add-btn {
     height: 34px;
     padding: 0 14px;
     border: none;
     border-radius: 4px;
-    background: var(--primary-blue);
+    background: #0284c7;
     color: #ffffff;
     font-size: 12.5px;
     font-weight: 500;
@@ -209,9 +214,10 @@
     gap: 5px;
     cursor: pointer;
     flex-shrink: 0;
+    transition: background 0.12s;
   }
   .add-btn:hover:not(:disabled) {
-    background: #009cd6;
+    background: #0369a1;
   }
   .add-btn:disabled {
     opacity: 0.45;
@@ -225,6 +231,7 @@
     flex-direction: column;
     gap: 8px;
     padding-bottom: 12px;
+    color-scheme: dark;
   }
   .empty {
     flex: 1;
@@ -233,7 +240,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    color: #9ca3af;
+    color: #71717a;
     font-size: 13px;
     text-align: center;
   }
@@ -242,17 +249,24 @@
     align-items: center;
     gap: 12px;
     padding: 10px 12px;
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
+    background: #141416;
+    border: 1px solid #27272a;
     border-radius: 8px;
     flex-shrink: 0;
     overflow: hidden;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+  .card:hover {
+    border-color: #3f3f46;
+    background: #18181b;
   }
   .icon-box {
     width: 40px;
     height: 40px;
     border-radius: 8px;
-    background: #f0f9ff;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    color: var(--primary-blue, #38bdf8);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -274,7 +288,7 @@
   .name {
     font-size: 13.5px;
     font-weight: 600;
-    color: #18191c;
+    color: #f4f4f5;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -284,15 +298,16 @@
   }
   .badge {
     font-size: 11px;
-    background: #f3f4f6;
-    color: #4b5563;
+    background: #222226;
+    border: 1px solid #2e2e33;
+    color: #a1a1aa;
     padding: 1px 6px;
     border-radius: 4px;
     flex-shrink: 0;
   }
   .url {
     font-size: 11.5px;
-    color: #6b7280;
+    color: #a1a1aa;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -309,47 +324,52 @@
   .icon-btn {
     width: 28px;
     height: 28px;
-    border: 1px solid #e2e8f0;
-    background: #f8fafc;
-    color: #475569;
+    border: 1px solid #27272a;
+    background: #1c1c1f;
+    color: #a1a1aa;
     border-radius: 5px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
+    transition: all 0.12s;
   }
   .icon-btn:hover {
-    border-color: var(--primary-blue);
-    color: var(--primary-blue);
+    border-color: rgba(56, 189, 248, 0.4);
+    color: var(--primary-blue, #38bdf8);
+    background: rgba(56, 189, 248, 0.12);
   }
   .explore-btn {
     height: 28px;
     padding: 0 12px;
-    border: none;
+    border: 1px solid rgba(56, 189, 248, 0.25);
     border-radius: 5px;
-    background: #e0f5fe;
-    color: var(--primary-blue);
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--primary-blue, #38bdf8);
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
+    transition: background 0.12s;
   }
   .explore-btn:hover {
-    background: #bae6fd;
+    background: rgba(56, 189, 248, 0.24);
   }
   .del-btn {
     width: 28px;
     height: 28px;
     border: none;
     background: none;
-    color: #9ca3af;
+    color: #71717a;
     border-radius: 5px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
+    transition: all 0.12s;
   }
   .del-btn:hover {
-    background: #fee2e2;
-    color: #dc2626;
+    background: rgba(239, 68, 68, 0.14);
+    color: #f87171;
   }
 </style>
+

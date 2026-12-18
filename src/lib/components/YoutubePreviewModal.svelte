@@ -101,14 +101,11 @@
     </div>
   </div>
 {/if}
-
-
-
 <style>
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    background: rgba(0, 0, 0, 0.72);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -117,9 +114,11 @@
   .modal {
     width: 680px;
     max-width: 92vw;
-    background: #ffffff;
+    background: #141416;
+    border: 1px solid #27272a;
     border-radius: 10px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.8);
+    color: #f4f4f5;
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -134,9 +133,9 @@
     justify-content: space-between;
     gap: 10px;
     padding: 10px 14px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid #27272a;
     cursor: grab;
-    background: #fafafa;
+    background: #18181b;
   }
   .modal-header:active {
     cursor: grabbing;
@@ -146,7 +145,7 @@
     min-width: 0;
     font-size: 13px;
     font-weight: 600;
-    color: #18191c;
+    color: #f4f4f5;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -163,23 +162,25 @@
   .icon-btn {
     width: 28px;
     height: 28px;
-    border: 1px solid #e5e7eb;
-    background: #ffffff;
-    color: #4b5563;
+    border: 1px solid #2e2e33;
+    background: #1c1c1f;
+    color: #a1a1aa;
     border-radius: 5px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
+    transition: all 0.12s;
   }
   .icon-btn:hover {
-    border-color: var(--primary-blue);
-    color: var(--primary-blue);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: var(--primary-blue, #38bdf8);
+    background: rgba(56, 189, 248, 0.12);
   }
   .icon-btn.close:hover {
-    background: #fee2e2;
-    border-color: #fecaca;
-    color: #dc2626;
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(248, 113, 113, 0.4);
+    color: #f87171;
   }
   .player-box {
     position: relative;
@@ -195,3 +196,4 @@
     border: none;
   }
 </style>
+

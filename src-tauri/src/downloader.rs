@@ -27,6 +27,7 @@ pub audio_codec: String,
     pub video: bool,
 	pub use_aria2c: Option<bool>,
 	pub compatible_video: Option<bool>,
+	pub extra_args: Option<String>,
     pub audio: bool,
     pub ffmpeg_merge: bool,
     pub embed_chapters: bool,
@@ -44,6 +45,8 @@ pub audio_codec: String,
     pub audio_lang: String,
 	pub speed_limit: Option<String>,
 	pub clip_start: Option<String>,
+    pub cookies_source: Option<String>,
+    pub cookies_file: Option<String>,
 pub clip_end: Option<String>,
 }
 
@@ -93,6 +96,36 @@ fn resolve_real_path(raw: &str) -> String {
     }
     raw.to_string()
 }
+fn parse_custom_args(input: &str) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut current = String::new();
+    let mut in_quotes = false;
+    let mut quote_char = '"';
+
+    for c in input.chars() {
+        if in_quotes {
+            if c == quote_char {
+                in_quotes = false;
+            } else {
+                current.push(c);
+            }
+        } else if c == '"' || c == '\'' {
+            in_quotes = true;
+            quote_char = c;
+        } else if c.is_whitespace() {
+            if !current.is_empty() {
+                result.push(std::mem::take(&mut current));
+            }
+        } else {
+            current.push(c);
+        }
+    }
+    if !current.is_empty() {
+        result.push(current);
+    }
+    result
+}
+
 #[tauri::command]
 pub async fn start_media_download(
     app: AppHandle,
@@ -396,6 +429,30 @@ if enable_aria2c && aria2c_exists && !is_youtube {
     args.push("aria2c:-x 4 -s 4 -k 1M".to_string());
 }
 
+     if let Some(ref c_src) = settings.cookies_source {
+         match c_src.as_str() {
+             "chrome" | "firefox" | "edge" | "brave" | "opera" | "vivaldi" => {
+                 args.push("--cookies-from-browser".to_string());
+                 args.push(c_src.clone());
+             }
+             "file" => {
+                 if let Some(ref c_file) = settings.cookies_file {
+                     let clean_path = c_file.trim();
+                     if !clean_path.is_empty() && std::path::Path::new(clean_path).exists() {
+                         args.push("--cookies".to_string());
+                         args.push(clean_path.to_string());
+                     }
+                 }
+             }
+             _ => {}
+         }
+     }
+            if let Some(ref raw_extra) = settings.extra_args {
+            let trimmed = raw_extra.trim();
+            if !trimmed.is_empty() {
+                args.extend(parse_custom_args(trimmed));
+            }
+        }
 
         args.push(url.clone());
 
@@ -517,7 +574,25 @@ if enable_aria2c && aria2c_exists && !is_youtube {
                     .filter(|p| !p.trim().is_empty() && std::path::Path::new(p.trim()).exists())
                     .cloned();
 
-                if let Some(real_path) = valid_file {
+                if let Some(mut real_path) = valid_file {
+                    if !is_youtube {
+                        let p = std::path::Path::new(&real_path);
+                        if let (Some(parent), Some(stem), Some(ext)) = (
+                            p.parent(),
+                            p.file_stem().and_then(|s| s.to_str()),
+                            p.extension().and_then(|e| e.to_str()),
+                        ) {
+                            if let Some(clean_stem) = stem.strip_suffix("_1") {
+                                if !clean_stem.is_empty() {
+                                    let target = parent.join(format!("{}.{}", clean_stem, ext));
+                                    if !target.exists() && std::fs::rename(p, &target).is_ok() {
+                                        real_path = target.to_string_lossy().to_string();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     let _ = app.emit(
                         "download-progress",
                         DownloadProgressPayload {
@@ -532,6 +607,7 @@ if enable_aria2c && aria2c_exists && !is_youtube {
                         },
                     );
                 } else {
+
                     let err_msg = if last_stderr.is_empty() {
                         "File was not created on disk (stream blocked or HTTP 403).".into()
                     } else {

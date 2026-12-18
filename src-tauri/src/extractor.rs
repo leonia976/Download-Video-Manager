@@ -361,6 +361,30 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
     }
 }
 
+fn apply_cookie_args(
+    cmd: &mut Command,
+    cookies_source: &Option<String>,
+    cookies_file: &Option<String>,
+) {
+    if let Some(c_src) = cookies_source {
+        match c_src.as_str() {
+            "chrome" | "firefox" | "edge" | "brave" | "opera" | "vivaldi" => {
+                cmd.args(["--cookies-from-browser", c_src]);
+            }
+            "file" => {
+                if let Some(c_file) = cookies_file {
+                    let clean_path = c_file.trim();
+                    if !clean_path.is_empty() && std::path::Path::new(clean_path).exists() {
+                        cmd.args(["--cookies", clean_path]);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+
 #[tauri::command]
 pub async fn extract_media_info(
     app: AppHandle,
@@ -368,6 +392,8 @@ pub async fn extract_media_info(
     mode: Option<String>,
     search_type: Option<String>,
     engine: Option<String>,
+    cookies_source: Option<String>,
+    cookies_file: Option<String>,
 ) -> Result<Vec<MediaItem>, String> {
     let url = query.trim().to_string();
     if url.is_empty() {
@@ -401,6 +427,9 @@ pub async fn extract_media_info(
             url.clone()
         };
 
+        let c_src_pl = cookies_source.clone();
+        let c_file_pl = cookies_file.clone();
+
         let output = tauri::async_runtime::spawn_blocking(move || {
             let current_path = std::env::var("PATH").unwrap_or_default();
             let new_path = format!("{};{}", bin_dir.to_string_lossy(), current_path);
@@ -411,6 +440,8 @@ pub async fn extract_media_info(
             cmd.stdin(Stdio::null());
             cmd.stdout(Stdio::piped());
             cmd.stderr(Stdio::piped());
+
+            apply_cookie_args(&mut cmd, &c_src_pl, &c_file_pl);
 
             if target_query.contains("list=RD") || target_query.contains("start_radio=1") {
                 cmd.args(["--playlist-end", "25"]);
@@ -433,7 +464,6 @@ pub async fn extract_media_info(
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("yt-dlp startup error: {}", e))?;
-
         if output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout);
             if let Ok(parsed) = serde_json::from_str::<Value>(&stdout) {
@@ -526,6 +556,8 @@ pub async fn extract_media_info(
             cmd.args(["--js-runtimes", &format!("deno:{}", deno_path.to_string_lossy())]);
         }
 
+        apply_cookie_args(&mut cmd, &cookies_source, &cookies_file);
+
         cmd.args([
             "--encoding",
             "utf-8",
@@ -566,8 +598,6 @@ pub async fn extract_media_info(
 
     Ok(vec![item])
 }
-
-
 
 #[tauri::command]
 pub async fn fetch_video_formats(app: AppHandle, url: String) -> Result<Vec<VideoFormatOption>, String> {

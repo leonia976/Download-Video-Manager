@@ -43,6 +43,48 @@
 
   let copied = $state(false);
   let imgFailed = $state(false);
+  let cardSpeedHistory = $state<number[]>([]);
+
+  function parseSpeed(s: string): number {
+    if (!s) return 0;
+    const m = s.match(/([\d.]+)\s*(KiB|KB|MiB|MB|GiB|GB|B)\/s/i);
+    if (!m) return 0;
+    const val = parseFloat(m[1]);
+    if (isNaN(val)) return 0;
+    const unit = m[2].toLowerCase();
+    if (unit.startsWith('g')) return val * 1024;
+    if (unit.startsWith('m')) return val;
+    if (unit.startsWith('k')) return val / 1024;
+    return val / (1024 * 1024);
+  }
+
+  let cardSparkline = $derived.by(() => {
+    if (cardSpeedHistory.length < 2) return '';
+    const w = 90;
+    const h = 14;
+    const pad = 1.5;
+    const maxVal = Math.max(...cardSpeedHistory, 0.5);
+    return cardSpeedHistory
+      .map((val, idx) => {
+        const x = (idx / (cardSpeedHistory.length - 1)) * w;
+        const y = h - pad - (val / maxVal) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  });
+
+  $effect(() => {
+    if (task.status !== 'downloading') {
+      if (task.status === 'completed' || task.status === 'error') {
+        cardSpeedHistory = [];
+      }
+      return;
+    }
+    const timer = setInterval(() => {
+      cardSpeedHistory = [...cardSpeedHistory.slice(-29), parseSpeed(task.speed)];
+    }, 500);
+    return () => clearInterval(timer);
+  });
 
   let fileExt = $derived.by(() => {
     const m = task.title?.match(/\.([a-zA-Z0-9]{2,7})$/);
@@ -187,11 +229,29 @@
           {/if}
         </span>
         <span>{task.sizeStr}</span>
-        <span class="speed-txt" class:paused-txt={task.status === 'paused'} class:merging-txt={task.status === 'merging'}>
-          {task.status === 'merging' ? 'FFmpeg' : task.speed}
+        <span
+          class="speed-txt"
+          class:paused-txt={task.status === 'paused'}
+          class:merging-txt={task.status === 'merging'}
+          style="display: inline-flex; align-items: center; gap: 6px;"
+        >
+          <span>{task.status === 'merging' ? 'FFmpeg' : task.speed}</span>
+          {#if task.status === 'downloading' && cardSparkline}
+            <svg width="75" height="13" viewBox="0 0 90 14" style="overflow: visible;">
+              <polyline
+                fill="none"
+                stroke="#00aeec"
+                stroke-width="1.1"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                points={cardSparkline}
+              />
+            </svg>
+          {/if}
         </span>
         <span>{task.status === 'merging' ? t('dl.wait') : `ETA ${task.eta}`}</span>
       </div>
+
     {/if}
   </div>
 </div>
@@ -202,21 +262,22 @@
     align-items: center;
     gap: 12px;
     padding: 10px 12px;
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
+    background: #141416;
+    border: 1px solid #27272a;
     border-radius: 8px;
+    color: #f4f4f5;
     user-select: none;
   }
   .dl-card.paused {
-    background: #fafafa;
-    border-color: #e2e8f0;
+    background: #111113;
+    border-color: #202023;
   }
   .thumb {
     width: 112px;
     height: 63px;
     border-radius: 6px;
     overflow: hidden;
-    background: #f1f5f9;
+    background: #1c1c1f;
     flex-shrink: 0;
   }
   .thumb img {
@@ -242,6 +303,7 @@
   .title {
     flex: 1;
     min-width: 0;
+    color: #f4f4f5;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -263,8 +325,9 @@
   }
   .fmt-tag {
     font-size: 11px;
-    background: #f3f4f6;
-    color: #4b5563;
+    background: #222226;
+    border: 1px solid #2e2e33;
+    color: #a1a1aa;
     padding: 2px 6px;
     border-radius: 4px;
     margin-right: 4px;
@@ -272,9 +335,9 @@
   .ctrl-btn {
     width: 24px;
     height: 24px;
-    border: 1px solid #e2e8f0;
-    background: #f8fafc;
-    color: #475569;
+    border: 1px solid #27272a;
+    background: #1c1c1f;
+    color: #a1a1aa;
     border-radius: 5px;
     display: inline-flex;
     align-items: center;
@@ -283,49 +346,49 @@
     transition: all 0.12s;
   }
   .ctrl-btn:hover {
-    border-color: var(--primary-blue);
-    color: var(--primary-blue);
-    background: #f0f9ff;
+    border-color: rgba(56, 189, 248, 0.4);
+    color: var(--primary-blue, #38bdf8);
+    background: rgba(56, 189, 248, 0.12);
   }
   .ctrl-btn.resume:hover {
-    border-color: #10b981;
-    color: #059669;
-    background: #ecfdf5;
+    border-color: rgba(52, 211, 153, 0.4);
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.12);
   }
   .ctrl-btn.cancel:hover {
-    border-color: #fca5a5;
-    color: #dc2626;
-    background: #fef2f2;
+    border-color: rgba(248, 113, 113, 0.4);
+    color: #f87171;
+    background: rgba(239, 68, 68, 0.12);
   }
   .progress-track {
     width: 100%;
     height: 6px;
-    background: #eef2f6;
+    background: #27272a;
     border-radius: 99px;
     overflow: hidden;
     margin: 2px 0;
   }
   .progress-fill {
     height: 100%;
-    background: var(--primary-blue);
+    background: var(--primary-blue, #38bdf8);
     transition: width 0.18s linear;
   }
   .progress-fill.paused-fill {
-    background: #94a3b8;
+    background: #52525b;
   }
   .stats-row {
     display: flex;
     justify-content: space-between;
     font-size: 11.5px;
-    color: #6b7280;
+    color: #a1a1aa;
     font-variant-numeric: tabular-nums;
   }
   .speed-txt {
-    color: var(--primary-blue);
+    color: var(--primary-blue, #38bdf8);
     font-weight: 500;
   }
   .speed-txt.paused-txt {
-    color: #94a3b8;
+    color: #71717a;
   }
   .done-row {
     display: flex;
@@ -337,35 +400,36 @@
     align-items: center;
     gap: 5px;
     font-size: 12px;
-    color: #059669;
+    color: #34d399;
     font-weight: 500;
   }
   .open-btn {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    background: #e0f5fe;
-    color: var(--primary-blue);
-    border: none;
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--primary-blue, #38bdf8);
+    border: 1px solid rgba(56, 189, 248, 0.25);
     border-radius: 4px;
     padding: 4px 10px;
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
+    transition: background 0.12s;
   }
   .open-btn:hover {
-    background: #bae6fd;
+    background: rgba(56, 189, 248, 0.24);
   }
   .err-line {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     font-size: 12px;
-    color: #dc2626;
+    color: #f87171;
   }
-    .progress-fill.indeterminate {
+  .progress-fill.indeterminate {
     width: 100% !important;
-    background: linear-gradient(90deg, #00aeec 0%, #7dd3fc 50%, #00aeec 100%);
+    background: linear-gradient(90deg, #0284c7 0%, #38bdf8 50%, #0284c7 100%);
     background-size: 200% 100%;
     animation: shimmer 1.4s linear infinite;
   }
@@ -375,26 +439,28 @@
     100% { background-position: -200% 0; }
   }
   .thumb-placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
-  color: #94a3b8;
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-:global(:root[data-theme='dark']) .thumb-placeholder {
-  background: linear-gradient(135deg, #1e222a 0%, #272c36 100%);
-  color: #64748b;
-}
-  .thumb-placeholder.aria2-badge {
-    color: #00aeec;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    background: linear-gradient(135deg, #18181b 0%, #222226 100%);
+    color: #71717a;
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
   }
-    .progress-fill.merging-fill { background: #f59e0b; }
-  .speed-txt.merging-txt { color: #d97706; font-weight: 600; }
+  .thumb-placeholder.aria2-badge {
+    color: #38bdf8;
+  }
+  .progress-fill.merging-fill {
+    background: #fbbf24;
+  }
+  .speed-txt.merging-txt {
+    color: #fbbf24;
+    font-weight: 600;
+  }
 </style>
+

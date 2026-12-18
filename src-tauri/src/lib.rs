@@ -259,7 +259,15 @@ fn export_language_template(dest_path: String, json_content: String) -> Result<(
     std::fs::write(&dest_path, json_content)
         .map_err(|e| format!("Failed to export template: {}", e))
 }
+#[tauri::command]
+fn save_text_file(dest_path: String, content: String) -> Result<(), String> {
+    std::fs::write(&dest_path, content).map_err(|e| format!("Save error: {}", e))
+}
 
+#[tauri::command]
+fn read_text_file(source_path: String) -> Result<String, String> {
+    std::fs::read_to_string(&source_path).map_err(|e| format!("Read error: {}", e))
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -272,6 +280,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             tools::check_all_tools,
+			save_text_file,
+			read_text_file,
 			list_custom_languages,
             import_language_file,
             delete_custom_language,

@@ -12,6 +12,8 @@
   let isPortable = $state(false);
   let confirmingClean = $state(false);
   let extraArgs = $state('');
+  let cookiesSource = $state('none');
+  let cookiesFile = $state('');
   invoke<boolean>('is_portable_mode')
     .then((res) => (isPortable = res))
     .catch(() => (isPortable = false));
@@ -24,7 +26,18 @@
       alert('Error: ' + String(e));
     }
   }
-
+async function pickCookiesFile() {
+  try {
+    const file = await openDialog({
+      multiple: false,
+      filters: [{ name: 'Cookies Text File', extensions: ['txt'] }],
+      title: t('settings.cookies.pick_title')
+    });
+    if (typeof file === 'string' && file) {
+      cookiesFile = file;
+    }
+  } catch {}
+}
   $effect(() => {
     if (open) {
       isClosing = false;
@@ -168,6 +181,8 @@
         if (typeof s.speed_limit === 'string') speedLimit = s.speed_limit;
         if (typeof s.creator_name === 'string') creatorName = s.creator_name;
 		if (typeof s.extra_args === 'string') extraArgs = s.extra_args;
+		if (typeof s.cookies_source === 'string') cookiesSource = s.cookies_source;
+        if (typeof s.cookies_file === 'string') cookiesFile = s.cookies_file;
         if (typeof s.compatible_video === 'boolean') compatibleVideo = s.compatible_video;
       }
     } catch {}
@@ -306,6 +321,8 @@
       speed_limit: speedLimit,
       compatible_video: compatibleVideo,
 	  extra_args: extraArgs.trim(),
+	  cookies_source: cookiesSource,
+      cookies_file: cookiesFile.trim(),
       write_info_json: writeInfoJson
     };
     localStorage.setItem('dvm_settings', JSON.stringify(payload));
@@ -502,6 +519,49 @@
               </div>
             </div>
 
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">{t('settings.cookies.title')}</span>
+                <span class="setting-desc">{t('settings.cookies.desc')}</span>
+              </div>
+              <select class="setting-select" bind:value={cookiesSource}>
+                <option value="none">{t('settings.cookies.none')}</option>
+                <option value="chrome">Google Chrome</option>
+                <option value="edge">Microsoft Edge</option>
+                <option value="firefox">Mozilla Firefox</option>
+                <option value="brave">Brave</option>
+                <option value="opera">Opera</option>
+                <option value="file">{t('settings.cookies.file')}</option>
+              </select>
+            </div>
+
+            {#if cookiesSource === 'file'}
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">{t('settings.cookies.file_label')}</span>
+                  <span class="setting-desc">{t('settings.cookies.file_desc')}</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <input
+                    type="text"
+                    class="setting-input"
+                    readonly
+                    value={cookiesFile}
+                    placeholder="cookies.txt"
+                    onclick={pickCookiesFile}
+                    style="cursor: pointer;"
+                  />
+                  <button
+                    type="button"
+                    class="tools-link-btn"
+                    onclick={pickCookiesFile}
+                  >
+                    <Upload size={13} />
+                    <span>{t('settings.cookies.browse')}</span>
+                  </button>
+                </div>
+              </div>
+            {/if}
 
             <div class="setting-row">
               <div class="setting-info">
@@ -593,6 +653,7 @@
                 <p class="range-hint">{concurrentSteps[concurrentIdx].desc}</p>
               </div>
             </div>
+
 
             <div class="setting-row slider-setting-row">
               <div class="setting-info">
@@ -890,24 +951,16 @@
               </div>
               <div style="display: flex; flex-wrap: wrap; gap: 6px;">
                 {#each availableSubLangs as lang (lang.code)}
-                  {@const active = subLangs.includes(lang.code)}
                   <button
                     type="button"
+                    class="sub-lang-btn"
+                    class:active={subLangs.includes(lang.code)}
                     onclick={() => toggleSubLang(lang.code)}
-                    style="
-                      padding: 4px 10px;
-                      font-size: 12px;
-                      border-radius: 6px;
-                      cursor: pointer;
-                      border: 1px solid {active ? '#00aeec' : '#d1d5db'};
-                      background: {active ? '#e0f5fe' : '#ffffff'};
-                      color: {active ? '#0284c7' : '#374151'};
-                      font-weight: {active ? '600' : '400'};
-                    "
                   >
                     {lang.label}
                   </button>
                 {/each}
+
               </div>
             </div>
 
@@ -951,7 +1004,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.04);
+    background: rgba(0, 0, 0, 0.72);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -963,14 +1016,15 @@
   }
 
   .modal {
-    width: 790px;
+    width: 800px;
     max-width: 94vw;
-    height: 550px;
+    height: 7000px;
     max-height: 88vh;
-    background: #ffffff;
-    border: 1px solid #eef0f4;
+    background: #141416;
+    border: 1px solid #27272a;
     border-radius: 8px;
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
+    color: #f4f4f5;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1011,31 +1065,32 @@
     }
   }
 
-
   .modal-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     padding: 12px 16px;
-    border-bottom: 1px solid #f0f0f0;
+    background: #18181b;
+    border-bottom: 1px solid #27272a;
   }
   .modal-title {
     font-size: 14px;
     font-weight: 600;
-    color: #18191c;
+    color: #f4f4f5;
   }
   .close-btn {
     background: none;
     border: none;
-    color: #6b7280;
+    color: #a1a1aa;
     cursor: pointer;
     display: flex;
     padding: 4px;
     border-radius: 4px;
+    transition: all 0.12s;
   }
   .close-btn:hover {
-    background: #f3f4f6;
-    color: #18191c;
+    background: #27272a;
+    color: #f4f4f5;
   }
 
   .modal-body {
@@ -1045,8 +1100,8 @@
   }
   .tabs-col {
     width: 145px;
-    background: #f9fafb;
-    border-right: 1px solid #f0f0f0;
+    background: #111113;
+    border-right: 1px solid #27272a;
     padding: 10px 8px;
     display: flex;
     flex-direction: column;
@@ -1060,16 +1115,17 @@
     padding: 8px 12px;
     border-radius: 6px;
     font-size: 12.5px;
-    color: #4b5563;
+    color: #a1a1aa;
     cursor: pointer;
     transition: all 0.12s;
   }
   .tab-btn:hover {
-    background: #f3f4f6;
+    background: #1c1c1f;
+    color: #f4f4f5;
   }
   .tab-btn.active {
-    background: #e0f5fe;
-    color: var(--primary-blue);
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--primary-blue, #38bdf8);
     font-weight: 600;
   }
 
@@ -1080,6 +1136,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    color-scheme: dark;
   }
   .setting-row {
     display: flex;
@@ -1087,7 +1144,7 @@
     align-items: center;
     gap: 14px;
     padding-bottom: 10px;
-    border-bottom: 1px solid #f5f5f5;
+    border-bottom: 1px solid #222226;
   }
   .setting-info {
     display: flex;
@@ -1098,23 +1155,25 @@
   .setting-label {
     font-size: 13px;
     font-weight: 500;
-    color: #18191c;
+    color: #f4f4f5;
   }
   .setting-desc {
     font-size: 11.5px;
-    color: #6b7280;
+    color: #a1a1aa;
   }
   .setting-select,
   .setting-input {
     height: 30px;
-    border: 1px solid #dcdfe6;
+    border: 1px solid #27272a;
     border-radius: 5px;
     padding: 0 10px;
     font-size: 12px;
-    color: #374151;
-    background: #ffffff;
+    color: #f4f4f5;
+    background: #1c1c1f;
+    color-scheme: dark;
     outline: none;
     flex-shrink: 0;
+    transition: border-color 0.15s;
   }
   .setting-select {
     max-width: 225px;
@@ -1123,9 +1182,12 @@
   .setting-input {
     width: 190px;
   }
+  .setting-input::placeholder {
+    color: #71717a;
+  }
   .setting-select:focus,
   .setting-input:focus {
-    border-color: var(--primary-blue);
+    border-color: var(--primary-blue, #38bdf8);
   }
 
   .chk-group {
@@ -1139,16 +1201,20 @@
     align-items: center;
     gap: 5px;
     font-size: 12.5px;
-    color: #374151;
+    color: #e4e4e7;
     cursor: pointer;
+  }
+  .chk-label input {
+    accent-color: var(--primary-blue, #38bdf8);
+    color-scheme: dark;
   }
 
   .tools-link-btn {
     height: 30px;
     padding: 0 12px;
-    border: 1px solid #bae6fd;
-    background: #f0f9ff;
-    color: var(--primary-blue);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--primary-blue, #38bdf8);
     border-radius: 5px;
     font-size: 12px;
     font-weight: 500;
@@ -1160,13 +1226,14 @@
     transition: all 0.12s;
   }
   .tools-link-btn:hover {
-    background: #e0f5fe;
+    background: rgba(56, 189, 248, 0.24);
   }
 
   .toggle {
     width: 16px;
     height: 16px;
-    accent-color: var(--primary-blue);
+    accent-color: var(--primary-blue, #38bdf8);
+    color-scheme: dark;
     cursor: pointer;
     flex-shrink: 0;
   }
@@ -1176,42 +1243,45 @@
     justify-content: flex-end;
     gap: 8px;
     padding: 10px 16px;
-    border-top: 1px solid #f0f0f0;
-    background: #fafafa;
+    border-top: 1px solid #27272a;
+    background: #18181b;
   }
   .cancel-btn {
     height: 32px;
     padding: 0 14px;
-    border: 1px solid #dcdfe6;
-    background: #ffffff;
-    color: #4b5563;
+    border: 1px solid #2e2e33;
+    background: #1c1c1f;
+    color: #d4d4d8;
     border-radius: 5px;
     font-size: 12.5px;
     cursor: pointer;
+    transition: all 0.12s;
   }
   .cancel-btn:hover {
-    background: #f3f4f6;
+    background: #27272a;
+    color: #f4f4f5;
   }
   .save-btn {
     height: 32px;
     padding: 0 16px;
     border: none;
-    background: var(--primary-blue);
+    background: #0284c7;
     color: #ffffff;
     border-radius: 5px;
     font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
+    transition: background 0.12s;
   }
   .save-btn:hover {
-    background: #009cd6;
+    background: #0369a1;
   }
-    .danger-btn {
+  .danger-btn {
     height: 30px;
     padding: 0 12px;
-    border: 1px solid #fecaca;
-    background: #fef2f2;
-    color: #dc2626;
+    border: 1px solid rgba(248, 113, 113, 0.3);
+    background: rgba(239, 68, 68, 0.12);
+    color: #f87171;
     border-radius: 5px;
     font-size: 12px;
     font-weight: 500;
@@ -1220,8 +1290,8 @@
     transition: all 0.12s;
   }
   .danger-btn:hover {
-    background: #fee2e2;
-    border-color: #f87171;
+    background: rgba(239, 68, 68, 0.2);
+    border-color: rgba(248, 113, 113, 0.5);
   }
   .danger-btn.solid {
     background: #dc2626;
@@ -1231,14 +1301,8 @@
   .danger-btn.solid:hover {
     background: #b91c1c;
   }
-  :global(:root[data-theme='dark']) .danger-btn:not(.solid) {
-    background: rgba(220, 38, 38, 0.14);
-    border-color: rgba(248, 113, 113, 0.35);
-    color: #f87171;
-  }
-  :global(:root[data-theme='dark']) .chk-label {
-    color: var(--text-main);
-  }
+
+  /* Card dello slider Matrix */
   .slider-setting-row {
     align-items: flex-start;
     gap: 14px;
@@ -1246,10 +1310,10 @@
   .range-card {
     flex: 1;
     max-width: 340px;
-    border: 1px solid #e5e7eb;
+    border: 1px solid #27272a;
     border-radius: 10px;
     padding: 10px 14px;
-    background: #ffffff;
+    background: #1c1c1f;
     display: flex;
     flex-direction: column;
     gap: 7px;
@@ -1259,10 +1323,10 @@
     align-items: center;
     gap: 6px;
     font-size: 12px;
-    color: #4b5563;
+    color: #a1a1aa;
   }
   .range-top strong {
-    color: #111827;
+    color: #f4f4f5;
     font-weight: 700;
   }
   .range-labels {
@@ -1274,12 +1338,15 @@
     border: none;
     padding: 0;
     font-size: 10.5px;
-    color: #6b7280;
+    color: #71717a;
     cursor: pointer;
     transition: color 0.15s;
   }
+  .tick-lbl:hover {
+    color: #d4d4d8;
+  }
   .tick-lbl.active {
-    color: #059669;
+    color: #34d399;
     font-weight: 700;
   }
   .animated-track-wrap {
@@ -1401,7 +1468,7 @@
   .range-hint {
     margin: 0;
     font-size: 11px;
-    color: #6b7280;
+    color: #71717a;
   }
   /* Effetto Overdrive Matrix al valore massimo */
   .animated-track-wrap.maxed .track-bg {
@@ -1441,6 +1508,27 @@
       transform: translateX(100%);
     }
   }
-
+  .sub-lang-btn {
+    padding: 4px 10px;
+    font-size: 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 1px solid #27272a;
+    background: #1c1c1f;
+    color: #d4d4d8;
+    font-weight: 400;
+    transition: all 0.12s;
+  }
+  .sub-lang-btn:hover {
+    background: #27272a;
+    border-color: #3f3f46;
+    color: #f4f4f5;
+  }
+  .sub-lang-btn.active {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.15);
+    color: #38bdf8;
+    font-weight: 600;
+  }
 
 </style>

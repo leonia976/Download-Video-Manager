@@ -23,7 +23,7 @@
   $effect(() => {
     getVersion()
       .then((v) => (appVersion = v))
-      .catch(() => (appVersion = '1.3.0'));
+      .catch(() => (appVersion = '1.5.0'));
 
     loadCreator();
     window.addEventListener('storage', loadCreator);
@@ -70,8 +70,9 @@
   .version-badge {
     font-size: 11px;
     font-weight: 500;
-    color: #6b7280;
-    background: #e5e7eb;
+    color: #a1a1aa;
+    background: #1c1c1f;
+    border: 1px solid #27272a;
     padding: 1px 6px;
     border-radius: 4px;
     margin-left: 6px;
@@ -83,24 +84,43 @@
     justify-content: space-between;
     align-items: center;
     padding: 0 8px 0 14px;
-background: #f2f2f2;
-border-bottom: 1px solid #d7d7d7;
-	
+    background: #111113;
+    border-bottom: 1px solid #27272a;
+    color: #f4f4f5;
   }
-  .left, .right { display: flex; align-items: center; gap: 10px; }
+  .left, .right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
 
   .win-btn {
-    background: none; border: none; width: 30px; height: 30px;
-    cursor: pointer; border-radius: 4px; color: #4b5563;
-    display: flex; align-items: center; justify-content: center;
+    background: none;
+    border: none;
+    width: 30px;
+    height: 30px;
+    cursor: pointer;
+    border-radius: 4px;
+    color: #a1a1aa;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.12s, color 0.12s;
   }
-  .win-btn:hover { background: #f3f4f6; }
-  .win-btn.close:hover { background: #ef4444; color: white; }
-   .creator-tag {
+  .win-btn:hover {
+    background: #1c1c1f;
+    color: #f4f4f5;
+  }
+  .win-btn.close:hover {
+    background: #dc2626;
+    color: #ffffff;
+  }
+  .creator-tag {
     font-size: 11.5px;
     font-weight: 400;
-    color: #6b7280;
+    color: #71717a;
     margin-left: 6px;
     vertical-align: middle;
   }
 </style>
+

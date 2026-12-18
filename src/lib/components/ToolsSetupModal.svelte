@@ -209,8 +209,8 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.35);
-    backdrop-filter: blur(3px);
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -224,11 +224,12 @@
 
   .setup-card {
     width: 480px;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
+    background: #141416;
+    border: 1px solid #27272a;
     border-radius: 14px;
     padding: 20px;
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.16);
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.8);
+    color: #f4f4f5;
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -242,21 +243,24 @@
   .close-x {
     background: none;
     border: none;
-    color: #94a3b8;
+    color: #a1a1aa;
     cursor: pointer;
     padding: 4px;
     border-radius: 6px;
     display: flex;
+    transition: all 0.12s;
   }
   .close-x:hover {
-    background: #e2e8f0;
-    color: #0f172a;
+    background: #27272a;
+    color: #f4f4f5;
   }
   .icon-badge {
     width: 36px;
     height: 36px;
     border-radius: 10px;
-    /*background: #d1fae5;*/
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    color: #38bdf8;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -265,16 +269,17 @@
   .card-header h3 {
     font-size: 15px;
     font-weight: 600;
-    color: #0f172a;
+    color: #f4f4f5;
+    margin: 0;
   }
   .card-header p {
     font-size: 12px;
-    color: #64748b;
+    color: #a1a1aa;
     margin-top: 2px;
   }
   .summary-bar {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
+    background: #1c1c1f;
+    border: 1px solid #27272a;
     border-radius: 10px;
     padding: 12px 14px;
     display: flex;
@@ -286,12 +291,12 @@
     font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.04em;
-    color: #94a3b8;
+    color: #71717a;
     margin-bottom: 2px;
   }
   .summary-bar strong {
     font-size: 13px;
-    color: #1e293b;
+    color: #f4f4f5;
   }
   .right-meta { text-align: right; }
   .size-num { font-size: 16px !important; }
@@ -302,8 +307,8 @@
     gap: 8px;
   }
   .tool-box {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
+    background: #1c1c1f;
+    border: 1px solid #27272a;
     border-radius: 10px;
     padding: 10px 12px;
     display: flex;
@@ -313,27 +318,31 @@
   .tool-name {
     font-size: 13px;
     font-weight: 600;
-    color: #1e293b;
+    color: #f4f4f5;
   }
   .tool-sub {
     font-size: 11px;
-    color: #64748b;
+    color: #a1a1aa;
     margin-top: 2px;
   }
   .dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #FF0000;
+    background: #f87171;
+    box-shadow: 0 0 6px rgba(248, 113, 113, 0.5);
   }
-  .dot.ready { background: #35e815; }
+  .dot.ready {
+    background: #34d399;
+    box-shadow: 0 0 6px rgba(52, 211, 153, 0.5);
+  }
 
   .install-btn {
     width: 100%;
     height: 40px;
     border: none;
     border-radius: 10px;
-    background: #2b96c0;
+    background: #0284c7;
     color: #ffffff;
     font-size: 13.5px;
     font-weight: 500;
@@ -344,11 +353,11 @@
     cursor: pointer;
     transition: background 0.15s;
   }
-  .install-btn:hover { background: #08679f; }
+  .install-btn:hover { background: #0369a1; }
 
   .overall-box, .run-list {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
+    background: #1c1c1f;
+    border: 1px solid #27272a;
     border-radius: 10px;
     padding: 12px 14px;
     display: flex;
@@ -363,22 +372,22 @@
   .active-line {
     font-size: 13px;
     font-weight: 600;
-    color: #0f172a;
+    color: #f4f4f5;
   }
   .big-pct {
     font-size: 22px;
     font-weight: 700;
-    color: #0f172a;
+    color: #f4f4f5;
   }
   .progress-track {
     height: 6px;
-    background: #e2e8f0;
+    background: #27272a;
     border-radius: 99px;
     overflow: hidden;
   }
   .progress-fill {
     height: 100%;
-    background: #2b96c0;
+    background: #38bdf8;
     transition: width 0.2s ease;
   }
   .stage-grid {
@@ -389,7 +398,7 @@
   }
   .stage-val {
     font-size: 12px;
-    color: #334155;
+    color: #d4d4d8;
     font-weight: 500;
   }
   .run-row {
@@ -401,24 +410,24 @@
     display: flex;
     justify-content: space-between;
     font-size: 12px;
-    color: #334155;
+    color: #e4e4e7;
   }
-  .pct-txt { color: #64748b; font-variant-numeric: tabular-nums; }
+  .pct-txt { color: #a1a1aa; font-variant-numeric: tabular-nums; }
   .mini-track {
     height: 4px;
-    background: #f1f5f9;
+    background: #27272a;
     border-radius: 99px;
     overflow: hidden;
   }
   .mini-fill {
     height: 100%;
-    background: #2b96c0;
+    background: #38bdf8;
     transition: width 0.2s ease;
   }
   .mini-console {
-    background: #ffffff;
-    color: #18191c;
-    border: 1px solid #e2e8f0;
+    background: #111113;
+    color: #a1a1aa;
+    border: 1px solid #27272a;
     font-family: ui-monospace, Consolas, monospace;
     font-size: 11px;
     padding: 8px 10px;
@@ -436,16 +445,11 @@
   .circle-spinner {
     width: 15px;
     height: 15px;
-    border: 2px solid #e2e8f0;
-    border-top-color: #2b96c0;
+    border: 2px solid #27272a;
+    border-top-color: #38bdf8;
     border-radius: 50%;
     animation: spinCircle 0.75s linear infinite;
     flex-shrink: 0;
-  }
-
-  :global(:root[data-theme='dark']) .circle-spinner {
-    border-color: #2c313c;
-    border-top-color: #00aeec;
   }
 
   @keyframes spinCircle {
@@ -453,5 +457,5 @@
       transform: rotate(360deg);
     }
   }
-
 </style>
+

@@ -241,7 +241,7 @@
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.04);
+    background: rgba(0, 0, 0, 0.72);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -252,21 +252,22 @@
     animation: gifFadeOut 0.45s ease forwards;
   }
 
-.modal {
-  width: 680px;
-  max-width: 95vw;
-  height: 620px;
-  max-height: 95vh;
-  background: #ffffff;
-  border: 1px solid #eef0f4;
-  border-radius: 8px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  will-change: transform, opacity;
-  animation: gifScaleIn 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
-}
+  .modal {
+    width: 680px;
+    max-width: 95vw;
+    height: 620px;
+    max-height: 95vh;
+    background: #141416;
+    border: 1px solid #27272a;
+    border-radius: 8px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
+    color: #f4f4f5;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    will-change: transform, opacity;
+    animation: gifScaleIn 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+  }
   .modal.closing {
     animation: gifScaleOut 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
   }
@@ -305,7 +306,8 @@
     justify-content: space-between;
     align-items: center;
     padding: 12px 16px;
-    border-bottom: 1px solid #f0f0f0;
+    background: #18181b;
+    border-bottom: 1px solid #27272a;
   }
   .header-left {
     display: flex;
@@ -315,7 +317,7 @@
   .modal-title {
     font-size: 14px;
     font-weight: 600;
-    color: #18191c;
+    color: #f4f4f5;
     user-select: text;
     -webkit-user-select: text;
     cursor: text;
@@ -328,9 +330,9 @@
   .hdr-btn {
     height: 28px;
     padding: 0 10px;
-    border: 1px solid #dcdfe6;
-    background: #ffffff;
-    color: #374151;
+    border: 1px solid #2e2e33;
+    background: #1c1c1f;
+    color: #d4d4d8;
     border-radius: 5px;
     font-size: 12px;
     display: inline-flex;
@@ -340,54 +342,60 @@
     transition: all 0.12s;
   }
   .hdr-btn:hover:not(:disabled) {
-    border-color: var(--primary-blue);
-    color: var(--primary-blue);
-    background: #f0f9ff;
+    border-color: rgba(56, 189, 248, 0.45);
+    color: var(--primary-blue, #38bdf8);
+    background: rgba(56, 189, 248, 0.12);
   }
   .hdr-btn:disabled {
-    opacity: 0.5;
+    opacity: 0.4;
     cursor: not-allowed;
   }
   .close-btn {
     background: none;
     border: none;
-    color: #6b7280;
+    color: #a1a1aa;
     cursor: pointer;
     display: flex;
     padding: 4px;
     border-radius: 4px;
+    transition: all 0.12s;
   }
   .close-btn:hover {
-    background: #f3f4f6;
-    color: #18191c;
+    background: #27272a;
+    color: #f4f4f5;
   }
 
   .status-banner {
-    background: #f0f9ff;
-    border-bottom: 1px solid #bae6fd;
-    color: #0369a1;
+    background: rgba(56, 189, 248, 0.12);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+    color: #7dd3fc;
     font-size: 12px;
     padding: 7px 16px;
   }
 
-.tools-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.tool-card {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  background: #f9fafb;
-  border: 1px solid #eef0f4;
-  border-radius: 7px;
-}
+  .tools-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color-scheme: dark;
+  }
+  .tool-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    background: #1c1c1f;
+    border: 1px solid #27272a;
+    border-radius: 7px;
+    transition: border-color 0.15s;
+  }
+  .tool-card:hover {
+    border-color: #3f3f46;
+  }
   .tool-info {
     flex: 1;
     min-width: 0;
@@ -403,27 +411,28 @@
   .tool-name {
     font-size: 13px;
     font-weight: 600;
-    color: #18191c;
+    color: #f4f4f5;
   }
   .badge {
     font-size: 10px;
     font-weight: 600;
-    background: #e0f5fe;
-    color: var(--primary-blue);
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    color: var(--primary-blue, #38bdf8);
     padding: 1px 6px;
     border-radius: 4px;
   }
   .version {
     font-size: 11.5px;
-    color: #6b7280;
+    color: #a1a1aa;
   }
   .tool-role {
     font-size: 12px;
-    color: #4b5563;
+    color: #d4d4d8;
   }
   .tool-path {
     font-size: 11px;
-    color: #9ca3af;
+    color: #71717a;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -440,11 +449,12 @@
     align-items: center;
     gap: 5px;
     font-size: 12px;
-    color: #374151;
+    color: #d4d4d8;
     cursor: pointer;
   }
   .aria-toggle input {
-    accent-color: var(--primary-blue);
+    accent-color: var(--primary-blue, #38bdf8);
+    color-scheme: dark;
     cursor: pointer;
   }
   .state-pill {
@@ -457,12 +467,14 @@
     border-radius: 99px;
   }
   .state-pill.ready {
-    background: #ecfdf5;
-    color: #059669;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.28);
+    color: #34d399;
   }
   .state-pill.missing {
-    background: #fef2f2;
-    color: #dc2626;
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(248, 113, 113, 0.28);
+    color: #f87171;
   }
 
   .modal-footer {
@@ -470,15 +482,15 @@
     justify-content: space-between;
     align-items: center;
     padding: 10px 16px;
-    border-top: 1px solid #f0f0f0;
-    background: #fafafa;
+    border-top: 1px solid #27272a;
+    background: #18181b;
   }
   .setup-btn {
     height: 32px;
     padding: 0 12px;
-    border: 1px solid #bae6fd;
-    background: #f0f9ff;
-    color: var(--primary-blue);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--primary-blue, #38bdf8);
     border-radius: 5px;
     font-size: 12px;
     font-weight: 500;
@@ -486,22 +498,25 @@
     align-items: center;
     gap: 6px;
     cursor: pointer;
+    transition: background 0.12s;
   }
   .setup-btn:hover {
-    background: #e0f5fe;
+    background: rgba(56, 189, 248, 0.24);
   }
   .done-btn {
     height: 32px;
     padding: 0 16px;
     border: none;
-    background: var(--primary-blue);
+    background: #0284c7;
     color: #ffffff;
     border-radius: 5px;
     font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
+    transition: background 0.12s;
   }
   .done-btn:hover {
-    background: #009cd6;
+    background: #0369a1;
   }
 </style>
+

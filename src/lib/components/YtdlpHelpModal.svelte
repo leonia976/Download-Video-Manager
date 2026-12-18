@@ -108,14 +108,11 @@
     </div>
   </div>
 {/if}
-
-
-
 <style>
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.35);
+    background: rgba(0, 0, 0, 0.72);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -129,9 +126,11 @@
     width: 920px;
     max-width: 95vw;
     height: 86vh;
-    background: #ffffff;
+    background: #141416;
+    border: 1px solid #27272a;
     border-radius: 10px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.8);
+    color: #f4f4f5;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -176,60 +175,72 @@
     align-items: center;
     gap: 10px;
     padding: 12px 16px;
-    border-bottom: 1px solid #e5e7eb;
+    background: #18181b;
+    border-bottom: 1px solid #27272a;
     font-size: 14.5px;
     font-weight: 600;
+    color: #f4f4f5;
   }
   .search {
     margin-left: auto;
     display: flex;
     align-items: center;
     gap: 6px;
-    border: 1px solid #d1d5db;
+    border: 1px solid #27272a;
     border-radius: 5px;
     padding: 4px 8px;
-    background: #ffffff;
+    background: #1c1c1f;
+    color: #a1a1aa;
+    transition: border-color 0.15s;
   }
   .search:focus-within {
-    border-color: var(--primary-blue);
+    border-color: var(--primary-blue, #38bdf8);
   }
   .search input {
     border: none;
     outline: none;
+    background: transparent;
+    color: #f4f4f5;
     font-size: 12px;
     width: 210px;
+  }
+  .search input::placeholder {
+    color: #71717a;
   }
   .count {
     font-size: 11px;
     font-weight: 500;
-    color: var(--primary-blue);
-    background: #e0f5fe;
+    color: var(--primary-blue, #38bdf8);
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.25);
     padding: 1px 6px;
     border-radius: 4px;
   }
   .clear-search {
     background: none;
     border: none;
-    color: #9ca3af;
+    color: #71717a;
     cursor: pointer;
     padding: 0;
     display: flex;
+    transition: color 0.12s;
   }
   .clear-search:hover {
-    color: #4b5563;
+    color: #f4f4f5;
   }
   .close-btn {
     background: none;
     border: none;
     cursor: pointer;
-    color: #6b7280;
+    color: #a1a1aa;
     display: flex;
     padding: 4px;
     border-radius: 5px;
+    transition: all 0.12s;
   }
   .close-btn:hover {
-    background: #f3f4f6;
-    color: #18191c;
+    background: #27272a;
+    color: #f4f4f5;
   }
   .console {
     flex: 1;
@@ -239,17 +250,20 @@
     font-family: ui-monospace, Consolas, monospace;
     font-size: 13.5px;
     line-height: 1.6;
-    color: #1f2937;
-    background: #f8fafc;
+    color: #e4e4e7;
+    background: #111113;
     user-select: text;
     -webkit-user-select: text;
     cursor: text;
+    color-scheme: dark;
   }
   .console mark {
-    background: #fef08a;
-    color: #111827;
+    background: rgba(250, 204, 21, 0.25);
+    color: #fde047;
+    border: 1px solid rgba(250, 204, 21, 0.45);
     padding: 0 2px;
     border-radius: 3px;
     font-weight: 600;
   }
 </style>
+

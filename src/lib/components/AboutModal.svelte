@@ -86,7 +86,7 @@
 
         <div class="info-row">
           <span class="row-label">{t('about.version')}</span>
-          <span class="row-value">v1.0.0</span>
+          <span class="row-value">v1.5.0</span>
         </div>
 
         <div class="info-row">
@@ -129,13 +129,11 @@
     </div>
   </div>
 {/if}
-
-
 <style>
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.04);
+    background: rgba(0, 0, 0, 0.72);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -150,10 +148,10 @@
     position: relative;
     width: 440px;
     max-width: 92vw;
-    background: #ffffff;
-    border: 1px solid #eef0f4;
+    background: #141416;
+    border: 1px solid #27272a;
     border-radius: 12px;
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.7);
     padding: 28px 26px 22px 26px;
     display: flex;
     flex-direction: column;
@@ -208,7 +206,7 @@
     right: 14px;
     background: none;
     border: none;
-    color: #6b7280;
+    color: #a1a1aa;
     cursor: pointer;
     padding: 4px;
     border-radius: 6px;
@@ -216,8 +214,8 @@
     transition: all 0.12s;
   }
   .close-btn:hover {
-    background: #f3f4f6;
-    color: #18191c;
+    background: #27272a;
+    color: #f4f4f5;
   }
 
   .hero {
@@ -231,8 +229,8 @@
     width: 76px;
     height: 76px;
     border-radius: 18px;
-    background: #f0f9ff;
-    border: 1px solid #bae6fd;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.22);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -242,12 +240,12 @@
     margin: 0;
     font-size: 16px;
     font-weight: 600;
-    color: #18191c;
+    color: #f4f4f5;
   }
   .subtitle {
     margin: 0;
     font-size: 12.5px;
-    color: #6b7280;
+    color: #a1a1aa;
     line-height: 1.5;
     max-width: 340px;
   }
@@ -262,38 +260,38 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: #f8fafc;
-    border: 1px solid #f1f5f9;
+    background: #1c1c1f;
+    border: 1px solid #27272a;
     border-radius: 8px;
     padding: 11px 16px;
     font-size: 13px;
   }
   .row-label {
-    color: #374151;
+    color: #a1a1aa;
     font-weight: 500;
   }
   .row-value {
-    color: #18191c;
+    color: #f4f4f5;
     font-weight: 500;
   }
   .link-btn {
     background: none;
     border: none;
     padding: 0;
-    color: var(--primary-blue);
+    color: var(--primary-blue, #38bdf8);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
     text-decoration: underline;
   }
   .link-btn:hover {
-    color: #009cd6;
+    color: #7dd3fc;
   }
 
   .footer-note {
     text-align: center;
     font-size: 11.5px;
-    color: #9ca3af;
+    color: #71717a;
     line-height: 1.6;
     margin-top: 2px;
   }
