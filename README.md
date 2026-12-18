@@ -82,7 +82,7 @@ This software is intended for personal and educational use only. Users are respo
 ---
 ## 📄 License
 
-Distributed under the MIT [LICENSE](https://opensource.org/license/mit) for more information.
+Distributed under the MIT [LICENSE](https://github.com/leonia976/Download-Video-Manager/blob/main/LICENSE) for more information.
 
 
 
