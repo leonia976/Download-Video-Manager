@@ -12,9 +12,9 @@ A fast, lightweight, modern desktop application for Windows built with **Tauri v
 
 ## Download & Releases
 
-Download the latest portable Windows executable (`dvm.exe`) directly from the **[GitHub Releases](https://github.com/leonia976/Download-Video-Manager/releases/download/1.5.0/dvm.exe)** page:
+Download the latest portable Windows executable (`dvm.exe`) directly from the **Releases** page:
 
-1. Go to **[Releases](https://github.com/leonia976/Download-Video-Manager/releases)** and download `dvm.exe` (or the latest `.zip` archive).
+1. Go to **[Releases](https://github.com/leonia976/Download-Video-Manager/releases)** and download `dvm.exe` `Setup.exe` `Setup.msi` (or the latest `.zip` archive).
 2. Place `dvm.exe` in any folder of your choice (no installation required).
 3. Launch `dvm.exe` and open **Settings → Tools** to automatically download/update `yt-dlp`, `FFmpeg`, `aria2c`, and `Deno` on first run.
 
