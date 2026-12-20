@@ -454,9 +454,21 @@ if enable_aria2c && aria2c_exists && !is_youtube {
             }
         }
 
+        args.push("--verbose".to_string());
         args.push(url.clone());
 
+        let _ = app.emit(
+            "app-log",
+            serde_json::json!({
+                "timestamp": "",
+                "level": "info",
+                "source": "yt-dlp",
+                "message": format!("$ yt-dlp {}", args.join(" "))
+            }),
+        );
+
         let mut cmd = Command::new(&ytdlp);
+
         cmd.env("PATH", new_path);
         cmd.env("PYTHONUTF8", "1");
         cmd.env("PYTHONIOENCODING", "utf-8");
@@ -512,13 +524,24 @@ if enable_aria2c && aria2c_exists && !is_youtube {
                 }
                 let trimmed = err_line.trim();
                 if !trimmed.is_empty() {
-                    if trimmed.contains("ERROR:") || trimmed.starts_with("ERROR") {
+                    let is_err = trimmed.contains("ERROR:") || trimmed.starts_with("ERROR");
+                    let _ = app_err.emit(
+                        "app-log",
+                        serde_json::json!({
+                            "timestamp": "",
+                            "level": if is_err { "error" } else { "info" },
+                            "source": "yt-dlp",
+                            "message": trimmed
+                        }),
+                    );
+                    if is_err {
                         last_err = trimmed.to_string();
                     } else {
                         let mut dummy = None;
                         parse_line(trimmed, &app_err, &tid_err, &mut dummy, &ffmpeg_flag_err);
                     }
                 }
+
                 err_line.clear();
             }
             last_err
@@ -532,9 +555,28 @@ if enable_aria2c && aria2c_exists && !is_youtube {
             if n == 0 {
                 break;
             }
+            let trimmed = line.trim();
+            if !trimmed.is_empty() && !trimmed.starts_with("DVM_PROGRESS:") {
+                let display_msg = if let Some(path) = trimmed.strip_prefix("FINAL_PATH:") {
+                    format!("File saved: {}", path)
+                } else {
+                    trimmed.to_string()
+                };
+                let _ = app.emit(
+                    "app-log",
+                    serde_json::json!({
+                        "timestamp": "",
+                        "level": "info",
+                        "source": "yt-dlp",
+                        "message": display_msg
+                    }),
+                );
+            }
+
             parse_line(&line, &app, &tid, &mut final_file, &is_ffmpeg_active);
             line.clear();
         }
+
         let status = child.wait();
         let last_stderr = stderr_handle.join().unwrap_or_default();
 

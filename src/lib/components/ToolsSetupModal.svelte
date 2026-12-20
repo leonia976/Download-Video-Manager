@@ -63,7 +63,16 @@
     });
 
     try {
-      await invoke('install_all_tools', { force: isReinstall });
+      const isNightly = (() => {
+        try {
+          const raw = localStorage.getItem('dvm_settings');
+          return raw ? JSON.parse(raw).ytdlp_nightly === true : false;
+        } catch {
+          return false;
+        }
+      })();
+
+      await invoke('install_all_tools', { force: isReinstall, nightly: isNightly });
 
       const statuses = await invoke<
         { id: string; installed: boolean; path: string; version: string }[]
@@ -86,6 +95,7 @@
       unlisten();
     }
   }
+
 </script>
 
 {#if open}
@@ -206,256 +216,6 @@
 {/if}
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.72);
-    backdrop-filter: blur(4px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 300;
-  }
-  .setup-card,
-  .setup-card * {
-    -webkit-user-select: text;
-    user-select: text;
-  }
-
-  .setup-card {
-    width: 480px;
-    background: #141416;
-    border: 1px solid #27272a;
-    border-radius: 14px;
-    padding: 20px;
-    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.8);
-    color: #f4f4f5;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .card-header {
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
-  }
-  .close-x {
-    background: none;
-    border: none;
-    color: #a1a1aa;
-    cursor: pointer;
-    padding: 4px;
-    border-radius: 6px;
-    display: flex;
-    transition: all 0.12s;
-  }
-  .close-x:hover {
-    background: #27272a;
-    color: #f4f4f5;
-  }
-  .icon-badge {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: rgba(56, 189, 248, 0.12);
-    border: 1px solid rgba(56, 189, 248, 0.25);
-    color: #38bdf8;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .card-header h3 {
-    font-size: 15px;
-    font-weight: 600;
-    color: #f4f4f5;
-    margin: 0;
-  }
-  .card-header p {
-    font-size: 12px;
-    color: #a1a1aa;
-    margin-top: 2px;
-  }
-  .summary-bar {
-    background: #1c1c1f;
-    border: 1px solid #27272a;
-    border-radius: 10px;
-    padding: 12px 14px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .meta-label {
-    display: block;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    color: #71717a;
-    margin-bottom: 2px;
-  }
-  .summary-bar strong {
-    font-size: 13px;
-    color: #f4f4f5;
-  }
-  .right-meta { text-align: right; }
-  .size-num { font-size: 16px !important; }
-
-  .tools-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .tool-box {
-    background: #1c1c1f;
-    border: 1px solid #27272a;
-    border-radius: 10px;
-    padding: 10px 12px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .tool-name {
-    font-size: 13px;
-    font-weight: 600;
-    color: #f4f4f5;
-  }
-  .tool-sub {
-    font-size: 11px;
-    color: #a1a1aa;
-    margin-top: 2px;
-  }
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #f87171;
-    box-shadow: 0 0 6px rgba(248, 113, 113, 0.5);
-  }
-  .dot.ready {
-    background: #34d399;
-    box-shadow: 0 0 6px rgba(52, 211, 153, 0.5);
-  }
-
-  .install-btn {
-    width: 100%;
-    height: 40px;
-    border: none;
-    border-radius: 10px;
-    background: #0284c7;
-    color: #ffffff;
-    font-size: 13.5px;
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    cursor: pointer;
-    transition: background 0.15s;
-  }
-  .install-btn:hover { background: #0369a1; }
-
-  .overall-box, .run-list {
-    background: #1c1c1f;
-    border: 1px solid #27272a;
-    border-radius: 10px;
-    padding: 12px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .overall-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .active-line {
-    font-size: 13px;
-    font-weight: 600;
-    color: #f4f4f5;
-  }
-  .big-pct {
-    font-size: 22px;
-    font-weight: 700;
-    color: #f4f4f5;
-  }
-  .progress-track {
-    height: 6px;
-    background: #27272a;
-    border-radius: 99px;
-    overflow: hidden;
-  }
-  .progress-fill {
-    height: 100%;
-    background: #38bdf8;
-    transition: width 0.2s ease;
-  }
-  .stage-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    padding-top: 4px;
-  }
-  .stage-val {
-    font-size: 12px;
-    color: #d4d4d8;
-    font-weight: 500;
-  }
-  .run-row {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .run-info {
-    display: flex;
-    justify-content: space-between;
-    font-size: 12px;
-    color: #e4e4e7;
-  }
-  .pct-txt { color: #a1a1aa; font-variant-numeric: tabular-nums; }
-  .mini-track {
-    height: 4px;
-    background: #27272a;
-    border-radius: 99px;
-    overflow: hidden;
-  }
-  .mini-fill {
-    height: 100%;
-    background: #38bdf8;
-    transition: width 0.2s ease;
-  }
-  .mini-console {
-    background: #111113;
-    color: #a1a1aa;
-    border: 1px solid #27272a;
-    font-family: ui-monospace, Consolas, monospace;
-    font-size: 11px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    line-height: 1.45;
-    user-select: text;
-    cursor: text;
-  }
-  .active-wrap {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .circle-spinner {
-    width: 15px;
-    height: 15px;
-    border: 2px solid #27272a;
-    border-top-color: #38bdf8;
-    border-radius: 50%;
-    animation: spinCircle 0.75s linear infinite;
-    flex-shrink: 0;
-  }
-
-  @keyframes spinCircle {
-    to {
-      transform: rotate(360deg);
-    }
-  }
+  @import '$lib/styles/ToolsSetupModal.css';
 </style>
 

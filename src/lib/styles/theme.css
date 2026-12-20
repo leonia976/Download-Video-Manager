@@ -1,0 +1,129 @@
+/* =========================================================
+   DVM Theme System — Grafite Dark + Bianco Puro & Azzurro
+   ========================================================= */
+
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Sfondi estratti dall'immagine (Grafite Opaco + Nero Profondo + Divisore Chiaro) */
+  --bg-sidebar: #181818;
+  --bg-app: #181818;
+  --bg-surface: #202020;
+  --bg-surface-hover: #292929;
+  --bg-elevated: #323232;
+  --bg-card: #202020;
+  --bg-input: #1b1b1b;
+
+  /* Bordi e linea separatrice nitida come nell'immagine */
+  --border-subtle: #2e2e2e;
+  --border-main: #4a4a4a;
+  --border-strong: #6e6e6e;
+
+  /* Testi */
+  --text-primary: #f4f4f5;
+  --text-secondary: #e4e4e7;
+  --text-muted: #a1a1aa;
+  --text-faint: #787878;
+  --text-dim: #585858;
+
+  /* Accento Azzurro */
+  --accent: #075985;
+  --accent-hover: #0c4a6e;
+  --accent-soft: rgba(0, 174, 236, 0.14);
+  --accent-border: rgba(0, 174, 236, 0.45);
+  --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.35);
+  --shadow-modal: 0 20px 50px rgba(0, 0, 0, 0.75);
+  --log-msg-color: #d4d4d8;
+  --log-green-text: #6ee7b7;
+  --log-green-bg: rgba(16, 185, 129, 0.16);
+  --log-red-text: #fca5a5;
+  --log-yellow-text: #fde047;
+
+  /* Badge e Log Dark */
+  --log-info-bg: #0284c7;
+  --log-info-fg: #ffffff;
+  --log-text-main: #e4e4e7;
+  --badge-blue-bg: rgba(56, 189, 248, 0.14);
+  --badge-blue-fg: #38bdf8;
+  --badge-blue-border: rgba(56, 189, 248, 0.35);
+  --badge-green-bg: rgba(16, 185, 129, 0.14);
+  --badge-green-fg: #34d399;
+  --badge-green-border: rgba(16, 185, 129, 0.35);
+  --err-banner-bg: rgba(239, 68, 68, 0.14);
+  --err-banner-border: rgba(248, 113, 113, 0.35);
+  --err-banner-fg: #fca5a5;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* Sfondi Bianco Puro (#ffffff) */
+  --bg-sidebar: #ffffff;
+  --bg-app: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #f1f5f9;
+  --bg-elevated: #e0f2fe;
+  --bg-card: #ffffff;
+  --bg-input: #ffffff;
+
+  /* Bordi sottili Azzurro Chiaro */
+  --border-subtle: #e0f2fe;
+  --border-main: #bae6fd;
+  --border-strong: #38bdf8;
+
+  /* Testi ad alto contrasto */
+  --text-primary: #0f172a;
+  --text-secondary: #1e293b;
+  --text-muted: #475569;
+  --text-faint: #64748b;
+  --text-dim: #94a3b8;
+
+  /* Accento Azzurro Vivido */
+  --accent: #043f77;
+  --accent-hover: #075985;
+  --accent-soft: rgba(0, 149, 217, 0.12);
+  --accent-border: rgba(0, 149, 217, 0.5);
+  --shadow-card: 0 3px 12px rgba(2, 132, 199, 0.08);
+  --shadow-modal: 0 18px 45px rgba(15, 23, 42, 0.16);
+  --log-msg-color: #1e293b;
+  --log-green-text: #047857;
+  --log-green-bg: #d1fae5;
+  --log-red-text: #b91c1c;
+  --log-yellow-text: #b45309;
+
+  /* Badge e Log Light */
+  --log-info-bg: #0095d9;
+  --log-info-fg: #ffffff;
+  --log-text-main: #0f172a;
+  --badge-blue-bg: #e0f2fe;
+  --badge-blue-fg: #0c4a6e;
+  --badge-blue-border: #38bdf8;
+  --badge-green-bg: #dcfce7;
+  --badge-green-fg: #15803d;
+  --badge-green-border: #86efac;
+  --err-banner-bg: #fee2e2;
+  --err-banner-border: #fca5a5;
+  --err-banner-fg: #b91c1c;
+}
+
+body {
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+:root[data-theme='light'] input[type="checkbox"],
+:root[data-theme='light'] input[type="radio"] {
+  color-scheme: light;
+  accent-color: #0095d9;
+  background-color: #ffffff;
+  border-color: #7dd3fc;
+}
+
+:root[data-theme='light'] select,
+:root[data-theme='light'] option {
+  color-scheme: light;
+  background-color: #ffffff;
+  color: #0f172a;
+}

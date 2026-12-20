@@ -15,8 +15,11 @@
     Music,
     FileAudio,
     Captions,
-    SlidersHorizontal
+    SlidersHorizontal,
+    Scissors,
+    X
   } from '@lucide/svelte';
+  
   import { t } from '$lib/i18n.svelte';
 
   export interface VideoFormatOption {
@@ -69,16 +72,24 @@
     playlistIndex,
     onDownload,
     onFormatChange,
-    onPreview
+    onPreview,
+    onRemove
   }: {
     item: MediaItem;
     selected?: boolean;
     selectedFormat?: VideoFormatOption;
     playlistIndex?: number;
-    onDownload: (item: MediaItem, format: VideoFormatOption, selectedSubs?: string[]) => void;
+    onDownload: (
+      item: MediaItem,
+      format: VideoFormatOption,
+      selectedSubs?: string[],
+      trim?: { clipStart: string; clipEnd: string }
+    ) => void;
     onFormatChange?: (id: string, format: VideoFormatOption) => void;
     onPreview?: (videoId: string, title: string, url: string) => void;
+    onRemove?: (id: string) => void;
   } = $props();
+
 
   let showDescription = $state(false);
   let loadedDescription = $state('');
@@ -95,7 +106,12 @@
   let selectedAudioLang = $state('all');
   let selectedSubs = $state<Record<string, boolean>>({});
   let availableFormats = $state<VideoFormatOption[]>([]);
-  let formatsLoaded = false;
+    let formatsLoaded = false;
+  let showTrim = $state(false);
+  let itemClipStart = $state('');
+  let itemClipEnd = $state('');
+  let hasActiveTrim = $derived(itemClipStart.trim() !== '' || itemClipEnd.trim() !== '');
+
 
   let videoOptions = $derived(availableFormats.filter((f) => !f.format_id.startsWith('mp3_')));
   let mp3Options = $derived(availableFormats.filter((f) => f.format_id.startsWith('mp3_')));
@@ -170,6 +186,9 @@
         availableFormats = item?.formats ?? [];
         applySmartDefaults(availableFormats, item.audio_tracks ?? []);
         showFormatsPanel = false;
+        showTrim = false;
+        itemClipStart = '';
+        itemClipEnd = '';
       });
     }
   });
@@ -259,8 +278,8 @@
       onclick={() => {
         if (ytEmbedId && onPreview) onPreview(ytEmbedId, item.title, item.webpage_url);
       }}
-      title={item.description || loadedDescription || (ytEmbedId ? 'Click for video preview' : item.title)}
     >
+
       {#if item.thumbnail && !imgFailed}
         <img
           src={item.thumbnail}
@@ -313,21 +332,77 @@
         <button type="button" class="ext-btn" onclick={() => item?.webpage_url && openUrl(item.webpage_url)} title={t('pl.open_browser')}>
           <ExternalLink size={14} />
         </button>
-
+        <button
+          type="button"
+          class="ext-btn"
+          class:active-info={showTrim || hasActiveTrim}
+          onclick={() => (showTrim = !showTrim)}
+          title={t('search.trim_tip')}
+        >
+          <Scissors size={14} />
+        </button>
 
         <button
           type="button"
           class="dl-btn"
-          onclick={() => onDownload(item, currentFormat, Object.keys(selectedSubs).filter((k) => selectedSubs[k]))}
+          onclick={() =>
+            onDownload(
+              item,
+              currentFormat,
+              Object.keys(selectedSubs).filter((k) => selectedSubs[k]),
+              { clipStart: itemClipStart.trim(), clipEnd: itemClipEnd.trim() }
+            )}
         >
           <Download size={14} />
           <span>{t('card.download')}</span>
         </button>
+
+        {#if onRemove}
+          <button
+            type="button"
+            class="ext-btn remove-card-btn"
+            onclick={() => onRemove(item.id)}
+            title={t('titlebar.close')}
+          >
+            <X size={14} />
+          </button>
+        {/if}
       </div>
+
+
+      {#if showTrim}
+        <div class="card-trim-box">
+          <input
+            type="text"
+            bind:value={itemClipStart}
+            placeholder={t('search.trim_start')}
+          />
+          <span class="trim-sep">-</span>
+          <input
+            type="text"
+            bind:value={itemClipEnd}
+            placeholder={t('search.trim_end')}
+          />
+          {#if hasActiveTrim}
+            <button
+              type="button"
+              class="trim-clear-btn"
+              onclick={() => {
+                itemClipStart = '';
+                itemClipEnd = '';
+              }}
+              title={t('search.clear_trim')}
+            >
+              <X size={12} />
+            </button>
+          {/if}
+        </div>
+      {/if}
 
       {#if showDescription}
         <div class="desc-box">{isLoadingDesc ? 'Loading description...' : item.description || loadedDescription}</div>
       {/if}
+
     </div>
   </div>
   {#if showFormatsPanel}
@@ -547,155 +622,6 @@
   {/if}
 </div>
 <style>
-  .media-card {
-    display: flex;
-    flex-direction: column;
-    background: #141416;
-    border: 1px solid #27272a;
-    border-radius: 8px;
-    padding: 10px 12px;
-    color: #f4f4f5;
-    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
-  }
-  .media-card:hover { border-color: #3f3f46; }
-  .media-card.selected {
-    border-color: rgba(56, 189, 248, 0.55);
-    background: #171a1f;
-  }
-
-  .card-main-row { display: flex; align-items: center; gap: 12px; }
-  .select-chk { position: relative; display: flex; align-items: center; cursor: pointer; }
-  .select-chk input { position: absolute; opacity: 0; width: 0; height: 0; }
-  .select-chk .box {
-    width: 16px; height: 16px; border: 1.5px solid #3f3f46; border-radius: 4px;
-    display: flex; align-items: center; justify-content: center; color: transparent; background: #1c1c1f;
-    transition: all 0.12s;
-  }
-  .select-chk input:checked + .box { background: #0284c7; border-color: #38bdf8; color: #ffffff; }
-
-  .thumb-wrap {
-    position: relative; width: 136px; height: 78px; border-radius: 6px;
-    overflow: hidden; background: #1c1c1f; flex-shrink: 0;
-  }
-  .thumb-wrap.can-play { cursor: pointer; }
-  .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .thumb-placeholder {
-    width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 4px; background: linear-gradient(135deg, #18181b 0%, #222226 100%);
-    color: #71717a; font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em;
-  }
-  .play-overlay {
-    position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45);
-    display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.15s;
-  }
-  .thumb-wrap:hover .play-overlay { opacity: 1; }
-  .duration-badge {
-    position: absolute; bottom: 4px; right: 4px; background: rgba(0, 0, 0, 0.82);
-    color: #f4f4f5; font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 3px;
-  }
-
-  .info-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-  .title { font-size: 13px; font-weight: 600; color: #f4f4f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .meta-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #a1a1aa; }
-  .uploader { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .source-pill { background: #222226; border: 1px solid #2e2e33; color: #a1a1aa; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 500; }
-  .pl-badge { background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.25); color: #38bdf8; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 600; }
-
-  .actions-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .fmt-toggle-btn {
-    height: 28px; padding: 0 10px; border: 1px solid #27272a; border-radius: 5px;
-    background: #1c1c1f; color: #d4d4d8; font-size: 11.5px; font-weight: 500;
-    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: all 0.12s;
-  }
-  .fmt-toggle-btn:hover, .fmt-toggle-btn.active {
-    border-color: rgba(56, 189, 248, 0.45);
-    color: #38bdf8;
-    background: rgba(56, 189, 248, 0.12);
-  }
-  .ext-btn {
-    width: 28px; height: 28px; border: 1px solid #27272a; border-radius: 5px;
-    background: #1c1c1f; color: #a1a1aa; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.12s;
-  }
-  .ext-btn:hover, .ext-btn.active-info {
-    border-color: rgba(56, 189, 248, 0.45);
-    color: #38bdf8;
-    background: rgba(56, 189, 248, 0.12);
-  }
-  .dl-btn {
-    height: 28px; padding: 0 12px; border: none; border-radius: 5px;
-    background: #0284c7; color: #ffffff; font-size: 12px; font-weight: 500;
-    display: inline-flex; align-items: center; gap: 5px; cursor: pointer; margin-left: auto; transition: background 0.12s;
-  }
-  .dl-btn:hover { background: #0369a1; }
-  .desc-box {
-    margin-top: 4px; padding: 8px 10px; background: #1c1c1f; border: 1px solid #27272a;
-    border-radius: 6px; font-size: 11.5px; color: #a1a1aa; white-space: pre-wrap; max-height: 110px; overflow-y: auto;
-    color-scheme: dark;
-  }
-
-  /* Pannello a 4 schede (Video, Audio, MP3, Subtitles) */
-  .formats-drawer { margin-top: 10px; padding-top: 10px; border-top: 1px solid #27272a; display: flex; flex-direction: column; gap: 10px; }
-  .drawer-tabs { display: flex; align-items: center; gap: 18px; border-bottom: 1px solid #27272a; padding-bottom: 6px; }
-  .d-tab {
-    background: none; border: none; border-bottom: 2px solid transparent; padding: 4px 2px 6px;
-    display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500;
-    color: #a1a1aa; cursor: pointer; margin-bottom: -7px; transition: color 0.12s;
-  }
-  .d-tab:hover { color: #e4e4e7; }
-  .d-tab.active { color: #f4f4f5; font-weight: 600; border-bottom-color: #fbbf24; }
-  .tab-count {
-    font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
-    background: #222226; color: #a1a1aa;
-  }
-  .d-tab.active .tab-count { background: rgba(251, 191, 36, 0.15); color: #fbbf24; }
-
-  .lang-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .lang-lbl { font-size: 10.5px; font-weight: 700; color: #71717a; letter-spacing: 0.04em; margin-right: 4px; }
-  .lang-pill {
-    padding: 3px 9px; border-radius: 99px; border: 1px solid #27272a; background: #1c1c1f;
-    font-size: 11px; font-weight: 500; color: #a1a1aa; cursor: pointer; transition: all 0.12s;
-  }
-  .lang-pill:hover { border-color: #3f3f46; color: #f4f4f5; }
-  .lang-pill.active {
-    background: rgba(251, 191, 36, 0.14);
-    border-color: rgba(251, 191, 36, 0.45);
-    color: #fbbf24;
-    font-weight: 600;
-  }
-
-  .fmt-grid { display: grid; gap: 8px; }
-  .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
-  .fmt-tile {
-    display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
-    padding: 9px 11px; border: 1.5px solid #27272a; border-radius: 8px; background: #1c1c1f; cursor: pointer;
-    transition: border-color 0.12s, background-color 0.12s;
-  }
-  .fmt-tile:hover { border-color: #3f3f46; background: #202024; }
-  .fmt-tile.checked {
-    border-color: #f59e0b;
-    background: rgba(245, 158, 11, 0.1);
-  }
-  .fmt-tile input { accent-color: #f59e0b; cursor: pointer; color-scheme: dark; }
-  .sub-tile { flex-direction: row; align-items: center; }
-
-  .tile-top, .tile-bot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .tile-left, .tile-badges, .mini-pills { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
-  .res-txt { font-size: 12.5px; font-weight: 700; color: #f4f4f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .size-txt { font-size: 11px; color: #a1a1aa; }
-
-  .b-hdr { background: #27272a; border: 1px solid #3f3f46; color: #f4f4f5; font-size: 9.5px; font-weight: 800; padding: 1px 5px; border-radius: 4px; }
-  .b-best { background: rgba(251, 191, 36, 0.15); color: #fbbf24; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
-  .b-codec { font-size: 11px; font-weight: 700; color: #e4e4e7; }
-  .fps-pill { background: #27272a; color: #a1a1aa; font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 4px; }
-  .b-auto {
-    background: rgba(56, 189, 248, 0.15);
-    color: #38bdf8;
-    font-size: 9.5px;
-    font-weight: 700;
-    padding: 1px 5px;
-    border-radius: 4px;
-  }
+  @import '$lib/styles/MediaCard.css';
 </style>
 

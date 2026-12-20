@@ -1,12 +1,26 @@
 <script lang="ts">
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { Minus, Square, X, Eye } from '@lucide/svelte';
+  import { Minus, Square, X, Eye, Sun, Moon } from '@lucide/svelte';
   import { getVersion } from '@tauri-apps/api/app';
   import { t } from '$lib/i18n.svelte';
 
   const appWindow = getCurrentWindow();
   let appVersion = $state('');
   let creatorName = $state('AL');
+  let currentTheme = $state<'dark' | 'light'>('dark');
+
+  function applyTheme(next: 'dark' | 'light') {
+    currentTheme = next;
+    document.documentElement.setAttribute('data-theme', next);
+    try {
+      localStorage.setItem('dvm_theme', next);
+    } catch {}
+    appWindow.setTheme(next).catch(() => {});
+  }
+
+  function toggleTheme() {
+    applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+  }
 
   function loadCreator() {
     try {
@@ -21,6 +35,15 @@
   }
 
   $effect(() => {
+    try {
+      const savedTheme = localStorage.getItem('dvm_theme');
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        applyTheme(savedTheme);
+      } else {
+        applyTheme('dark');
+      }
+    } catch {}
+
     getVersion()
       .then((v) => (appVersion = v))
       .catch(() => (appVersion = '1.5.0'));
@@ -50,8 +73,20 @@
       {/if}
     </span>
   </div>
-
   <div class="right">
+    <button
+      type="button"
+      class="win-btn theme-btn"
+      onclick={toggleTheme}
+      title={currentTheme === 'dark' ? t('theme.to_light') : t('theme.to_dark')}
+    >
+      {#if currentTheme === 'dark'}
+        <Sun size={15} />
+      {:else}
+        <Moon size={15} />
+      {/if}
+    </button>
+
     <button class="win-btn" onclick={() => appWindow.minimize()} title={t('titlebar.minimize')}>
       <Minus size={15} />
     </button>
@@ -64,63 +99,6 @@
   </div>
 </header>
 
-
-
 <style>
-  .version-badge {
-    font-size: 11px;
-    font-weight: 500;
-    color: #a1a1aa;
-    background: #1c1c1f;
-    border: 1px solid #27272a;
-    padding: 1px 6px;
-    border-radius: 4px;
-    margin-left: 6px;
-    vertical-align: middle;
-  }
-  .titlebar {
-    height: 42px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 0 8px 0 14px;
-    background: #111113;
-    border-bottom: 1px solid #27272a;
-    color: #f4f4f5;
-  }
-  .left, .right {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .win-btn {
-    background: none;
-    border: none;
-    width: 30px;
-    height: 30px;
-    cursor: pointer;
-    border-radius: 4px;
-    color: #a1a1aa;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: background-color 0.12s, color 0.12s;
-  }
-  .win-btn:hover {
-    background: #1c1c1f;
-    color: #f4f4f5;
-  }
-  .win-btn.close:hover {
-    background: #dc2626;
-    color: #ffffff;
-  }
-  .creator-tag {
-    font-size: 11.5px;
-    font-weight: 400;
-    color: #71717a;
-    margin-left: 6px;
-    vertical-align: middle;
-  }
+  @import '$lib/styles/TitleBar.css';
 </style>
-

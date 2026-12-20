@@ -14,6 +14,8 @@
   let extraArgs = $state('');
   let cookiesSource = $state('none');
   let cookiesFile = $state('');
+    let ytdlpNightly = $state(false);
+  let isSwitchingChannel = $state(false);
   invoke<boolean>('is_portable_mode')
     .then((res) => (isPortable = res))
     .catch(() => (isPortable = false));
@@ -184,6 +186,7 @@ async function pickCookiesFile() {
 		if (typeof s.cookies_source === 'string') cookiesSource = s.cookies_source;
         if (typeof s.cookies_file === 'string') cookiesFile = s.cookies_file;
         if (typeof s.compatible_video === 'boolean') compatibleVideo = s.compatible_video;
+		if (typeof s.ytdlp_nightly === 'boolean') ytdlpNightly = s.ytdlp_nightly;
       }
     } catch {}
   });
@@ -323,6 +326,7 @@ async function pickCookiesFile() {
 	  extra_args: extraArgs.trim(),
 	  cookies_source: cookiesSource,
       cookies_file: cookiesFile.trim(),
+	  ytdlp_nightly: ytdlpNightly,
       write_info_json: writeInfoJson
     };
     localStorage.setItem('dvm_settings', JSON.stringify(payload));
@@ -330,6 +334,22 @@ async function pickCookiesFile() {
     i18n.setLanguage(selectedUiLang);
     closeModal();
   }
+    async function handleToggleNightly() {
+    try {
+      const raw = localStorage.getItem('dvm_settings');
+      const current = raw ? JSON.parse(raw) : {};
+      current.ytdlp_nightly = ytdlpNightly;
+      localStorage.setItem('dvm_settings', JSON.stringify(current));
+
+      isSwitchingChannel = true;
+      await invoke('update_ytdlp', { nightly: ytdlpNightly });
+    } catch {
+      // Se yt-dlp.exe non è ancora installato, userà il canale scelto alla prima installazione
+    } finally {
+      isSwitchingChannel = false;
+    }
+  }
+
 </script>
 
 {#if open}
@@ -562,6 +582,34 @@ async function pickCookiesFile() {
                 </div>
               </div>
             {/if}
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label" style="display: inline-flex; align-items: center; gap: 8px;">
+                  <span>{t('settings.gen.nightly')}</span>
+                  {#if isSwitchingChannel}
+                    <span style="color: #00aeec; font-size: 11px; font-weight: 500;">
+                      ({t('settings.gen.nightly_updating')})
+                    </span>
+                  {:else if ytdlpNightly}
+                    <span class="nightly-badge">
+                      <span class="lime-dot"></span>
+                      <span>{t('settings.gen.nightly_active')}</span>
+                    </span>
+                  {/if}
+                </span>
+                <span class="setting-desc">{t('settings.gen.nightly_desc')}</span>
+              </div>
+
+              <label class="switch">
+                <input
+                  type="checkbox"
+                  bind:checked={ytdlpNightly}
+                  disabled={isSwitchingChannel}
+                  onchange={handleToggleNightly}
+                />
+                <span class="slider"></span>
+              </label>
+            </div>
 
             <div class="setting-row">
               <div class="setting-info">
@@ -1001,534 +1049,5 @@ async function pickCookiesFile() {
 {/if}
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.72);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 200;
-    animation: gifFadeIn 0.45s ease forwards;
-  }
-  .backdrop.closing {
-    animation: gifFadeOut 0.45s ease forwards;
-  }
-
-  .modal {
-    width: 800px;
-    max-width: 94vw;
-    height: 7000px;
-    max-height: 88vh;
-    background: #141416;
-    border: 1px solid #27272a;
-    border-radius: 8px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
-    color: #f4f4f5;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    will-change: transform, opacity;
-    animation: gifScaleIn 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
-  }
-  .modal.closing {
-    animation: gifScaleOut 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
-  }
-
-  @keyframes gifFadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-  @keyframes gifFadeOut {
-    from { opacity: 1; }
-    to { opacity: 0; }
-  }
-
-  @keyframes gifScaleIn {
-    0% {
-      opacity: 0;
-      transform: scale(0.15);
-    }
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-  @keyframes gifScaleOut {
-    0% {
-      opacity: 1;
-      transform: scale(1);
-    }
-    100% {
-      opacity: 0;
-      transform: scale(0.15);
-    }
-  }
-
-  .modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 12px 16px;
-    background: #18181b;
-    border-bottom: 1px solid #27272a;
-  }
-  .modal-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: #f4f4f5;
-  }
-  .close-btn {
-    background: none;
-    border: none;
-    color: #a1a1aa;
-    cursor: pointer;
-    display: flex;
-    padding: 4px;
-    border-radius: 4px;
-    transition: all 0.12s;
-  }
-  .close-btn:hover {
-    background: #27272a;
-    color: #f4f4f5;
-  }
-
-  .modal-body {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-  .tabs-col {
-    width: 145px;
-    background: #111113;
-    border-right: 1px solid #27272a;
-    padding: 10px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex-shrink: 0;
-  }
-  .tab-btn {
-    text-align: left;
-    background: none;
-    border: none;
-    padding: 8px 12px;
-    border-radius: 6px;
-    font-size: 12.5px;
-    color: #a1a1aa;
-    cursor: pointer;
-    transition: all 0.12s;
-  }
-  .tab-btn:hover {
-    background: #1c1c1f;
-    color: #f4f4f5;
-  }
-  .tab-btn.active {
-    background: rgba(56, 189, 248, 0.14);
-    color: var(--primary-blue, #38bdf8);
-    font-weight: 600;
-  }
-
-  .content-col {
-    flex: 1;
-    padding: 12px 18px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    color-scheme: dark;
-  }
-  .setting-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 14px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid #222226;
-  }
-  .setting-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-  .setting-label {
-    font-size: 13px;
-    font-weight: 500;
-    color: #f4f4f5;
-  }
-  .setting-desc {
-    font-size: 11.5px;
-    color: #a1a1aa;
-  }
-  .setting-select,
-  .setting-input {
-    height: 30px;
-    border: 1px solid #27272a;
-    border-radius: 5px;
-    padding: 0 10px;
-    font-size: 12px;
-    color: #f4f4f5;
-    background: #1c1c1f;
-    color-scheme: dark;
-    outline: none;
-    flex-shrink: 0;
-    transition: border-color 0.15s;
-  }
-  .setting-select {
-    max-width: 225px;
-    cursor: pointer;
-  }
-  .setting-input {
-    width: 190px;
-  }
-  .setting-input::placeholder {
-    color: #71717a;
-  }
-  .setting-select:focus,
-  .setting-input:focus {
-    border-color: var(--primary-blue, #38bdf8);
-  }
-
-  .chk-group {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-shrink: 0;
-  }
-  .chk-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 12.5px;
-    color: #e4e4e7;
-    cursor: pointer;
-  }
-  .chk-label input {
-    accent-color: var(--primary-blue, #38bdf8);
-    color-scheme: dark;
-  }
-
-  .tools-link-btn {
-    height: 30px;
-    padding: 0 12px;
-    border: 1px solid rgba(56, 189, 248, 0.28);
-    background: rgba(56, 189, 248, 0.14);
-    color: var(--primary-blue, #38bdf8);
-    border-radius: 5px;
-    font-size: 12px;
-    font-weight: 500;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: all 0.12s;
-  }
-  .tools-link-btn:hover {
-    background: rgba(56, 189, 248, 0.24);
-  }
-
-  .toggle {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--primary-blue, #38bdf8);
-    color-scheme: dark;
-    cursor: pointer;
-    flex-shrink: 0;
-  }
-
-  .modal-footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 10px 16px;
-    border-top: 1px solid #27272a;
-    background: #18181b;
-  }
-  .cancel-btn {
-    height: 32px;
-    padding: 0 14px;
-    border: 1px solid #2e2e33;
-    background: #1c1c1f;
-    color: #d4d4d8;
-    border-radius: 5px;
-    font-size: 12.5px;
-    cursor: pointer;
-    transition: all 0.12s;
-  }
-  .cancel-btn:hover {
-    background: #27272a;
-    color: #f4f4f5;
-  }
-  .save-btn {
-    height: 32px;
-    padding: 0 16px;
-    border: none;
-    background: #0284c7;
-    color: #ffffff;
-    border-radius: 5px;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background 0.12s;
-  }
-  .save-btn:hover {
-    background: #0369a1;
-  }
-  .danger-btn {
-    height: 30px;
-    padding: 0 12px;
-    border: 1px solid rgba(248, 113, 113, 0.3);
-    background: rgba(239, 68, 68, 0.12);
-    color: #f87171;
-    border-radius: 5px;
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: all 0.12s;
-  }
-  .danger-btn:hover {
-    background: rgba(239, 68, 68, 0.2);
-    border-color: rgba(248, 113, 113, 0.5);
-  }
-  .danger-btn.solid {
-    background: #dc2626;
-    border-color: #dc2626;
-    color: #ffffff;
-  }
-  .danger-btn.solid:hover {
-    background: #b91c1c;
-  }
-
-  /* Card dello slider Matrix */
-  .slider-setting-row {
-    align-items: flex-start;
-    gap: 14px;
-  }
-  .range-card {
-    flex: 1;
-    max-width: 340px;
-    border: 1px solid #27272a;
-    border-radius: 10px;
-    padding: 10px 14px;
-    background: #1c1c1f;
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-  }
-  .range-top {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: #a1a1aa;
-  }
-  .range-top strong {
-    color: #f4f4f5;
-    font-weight: 700;
-  }
-  .range-labels {
-    display: flex;
-    justify-content: space-between;
-  }
-  .tick-lbl {
-    background: none;
-    border: none;
-    padding: 0;
-    font-size: 10.5px;
-    color: #71717a;
-    cursor: pointer;
-    transition: color 0.15s;
-  }
-  .tick-lbl:hover {
-    color: #d4d4d8;
-  }
-  .tick-lbl.active {
-    color: #34d399;
-    font-weight: 700;
-  }
-  .animated-track-wrap {
-    position: relative;
-    height: 26px;
-    display: flex;
-    align-items: center;
-  }
-  .track-bg {
-    width: 100%;
-    height: 18px;
-    background: #07130b;
-    border: 1px solid #064e3b;
-    border-radius: 99px;
-    overflow: hidden;
-    position: relative;
-  }
-  .track-fill {
-    height: 100%;
-    background: linear-gradient(90deg, #052e16 0%, #065f46 100%);
-    border-radius: 99px;
-    position: relative;
-    overflow: hidden;
-    transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .matrix-grid {
-    position: absolute;
-    inset: 2px 6px 2px 4px;
-    display: grid;
-    grid-auto-flow: column;
-    grid-template-rows: repeat(4, 2.5px);
-    gap: 1.5px;
-    align-content: center;
-    justify-content: end;
-    pointer-events: none;
-  }
-  .m-cell {
-    width: 2.5px;
-    height: 2.5px;
-    border-radius: 0.5px;
-    background: #00ff41;
-    box-shadow: 0 0 3px rgba(0, 255, 65, 0.7);
-    opacity: var(--base-op, 0.6);
-    animation: matrixPulse var(--speed, 1.3s) ease-in-out infinite alternate;
-  }
-  .m-cell:nth-child(3n) {
-    background: #10b981;
-  }
-  .m-cell:nth-child(5n) {
-    background: #a7f3d0;
-  }
-  @keyframes matrixPulse {
-    0% {
-      opacity: calc(var(--base-op, 0.6) * 0.25);
-      transform: scale(0.85);
-    }
-    100% {
-      opacity: var(--base-op, 1);
-      transform: scale(1.1);
-    }
-  }
-  .track-dots {
-    position: absolute;
-    left: 8px;
-    right: 8px;
-    display: flex;
-    justify-content: space-between;
-    pointer-events: none;
-    z-index: 2;
-  }
-  .track-dots span {
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: #1f3a2c;
-    transition: background-color 0.2s, transform 0.2s, box-shadow 0.2s;
-  }
-  .track-dots span.passed {
-    background: #00ff41;
-    box-shadow: 0 0 5px #00ff41;
-    transform: scale(1.15);
-  }
-  .visual-thumb {
-    position: absolute;
-    top: 1px;
-    z-index: 4;
-    width: 20px;
-    height: 24px;
-    border-radius: 6px;
-    background: #0a1910;
-    border: 1.5px solid #00ff41;
-    box-shadow: 0 0 10px rgba(0, 255, 65, 0.55), 0 2px 4px rgba(0, 0, 0, 0.35);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-    transition: left 0.25s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s;
-  }
-  .visual-thumb i {
-    width: 2.5px;
-    height: 10px;
-    border-radius: 2px;
-    background: #00ff41;
-    box-shadow: 0 0 4px #00ff41;
-  }
-  .animated-track-wrap:hover .visual-thumb {
-    transform: scale(1.07);
-  }
-  .native-range-overlay {
-    position: absolute;
-    inset: 0;
-    z-index: 5;
-    width: 100%;
-    height: 100%;
-    opacity: 0;
-    cursor: pointer;
-    margin: 0;
-  }
-  .range-hint {
-    margin: 0;
-    font-size: 11px;
-    color: #71717a;
-  }
-  /* Effetto Overdrive Matrix al valore massimo */
-  .animated-track-wrap.maxed .track-bg {
-    border-color: #00ff41;
-    box-shadow: 0 0 12px rgba(0, 255, 65, 0.45);
-  }
-  .animated-track-wrap.maxed .track-fill {
-    background: linear-gradient(90deg, #064e3b 0%, #10b981 60%, #00ff41 100%);
-  }
-  .animated-track-wrap.maxed .track-fill::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
-    animation: hackerScan 0.85s linear infinite;
-  }
-  .animated-track-wrap.maxed .m-cell {
-    background: #ffffff;
-    box-shadow: 0 0 6px #00ff41, 0 0 10px #00ff41;
-    animation-duration: 0.45s !important;
-  }
-  .animated-track-wrap.maxed .visual-thumb {
-    background: #00ff41;
-    border-color: #ffffff;
-    box-shadow: 0 0 16px #00ff41, 0 0 26px rgba(0, 255, 65, 0.85);
-    transform: scale(1.1);
-  }
-  .animated-track-wrap.maxed .visual-thumb i {
-    background: #052e16;
-    box-shadow: none;
-  }
-  @keyframes hackerScan {
-    0% {
-      transform: translateX(-100%);
-    }
-    100% {
-      transform: translateX(100%);
-    }
-  }
-  .sub-lang-btn {
-    padding: 4px 10px;
-    font-size: 12px;
-    border-radius: 6px;
-    cursor: pointer;
-    border: 1px solid #27272a;
-    background: #1c1c1f;
-    color: #d4d4d8;
-    font-weight: 400;
-    transition: all 0.12s;
-  }
-  .sub-lang-btn:hover {
-    background: #27272a;
-    border-color: #3f3f46;
-    color: #f4f4f5;
-  }
-  .sub-lang-btn.active {
-    border-color: #38bdf8;
-    background: rgba(56, 189, 248, 0.15);
-    color: #38bdf8;
-    font-weight: 600;
-  }
-
+  @import '$lib/styles/SettingsModal.css';
 </style>

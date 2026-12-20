@@ -1,4 +1,5 @@
 <script lang="ts">
+  import '$lib/styles/theme.css';
   import { i18n, t } from '$lib/i18n.svelte';
   import '../app.css';
   import { onMount } from 'svelte';
@@ -21,7 +22,8 @@
   import YtdlpHelpModal from '$lib/components/YtdlpHelpModal.svelte';
   import LogsModal, { type LogEntry } from '$lib/components/LogsModal.svelte';
   import { untrack } from 'svelte';
-
+  import SourceViewerPage from '$lib/components/SourceViewerPage.svelte';
+ 
   import {
     FolderOpen,
     FolderSearch,
@@ -29,6 +31,7 @@
     CheckCircle2,
     Search,
     ChevronDown,
+    ChevronsUpDown,
     Loader2,
     Pause,
     Play,
@@ -37,9 +40,10 @@
     ClipboardPaste,
     RotateCcw,
     ListVideo,
-	Link,
-	FileText
+    Link,
+    FileText
   } from '@lucide/svelte';
+
 
   let detectedPlaylistType = $derived.by(() => {
     const q = searchQuery.trim();
@@ -58,6 +62,55 @@
 
     return '';
   });
+  let globalTip = $state<{ text: string; x: number; y: number; alignRight: boolean } | null>(null);
+
+  $effect(() => {
+    function handleOver(e: MouseEvent) {
+      const target = e.target as HTMLElement | null;
+      const el = target?.closest('[title], [data-tip]') as HTMLElement | null;
+      if (!el) {
+        globalTip = null;
+        return;
+      }
+      const rawTitle = el.getAttribute('title');
+      if (rawTitle) {
+        el.setAttribute('data-tip', rawTitle);
+        el.removeAttribute('title');
+      }
+      const text = el.getAttribute('data-tip');
+      if (!text) return;
+
+      const rect = el.getBoundingClientRect();
+      const showAbove = rect.bottom + 36 > window.innerHeight;
+      const alignRight = rect.right > window.innerWidth - 180;
+      globalTip = {
+        text,
+        x: alignRight
+          ? Math.min(rect.right, window.innerWidth - 10)
+          : Math.max(rect.left + rect.width / 2, 65),
+        y: showAbove ? rect.top - 8 : rect.bottom + 8,
+        alignRight
+      };
+
+    }
+
+    function handleOut(e: MouseEvent) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-tip]')) {
+        globalTip = null;
+      }
+    }
+
+    document.addEventListener('mouseover', handleOver, true);
+    document.addEventListener('mouseout', handleOut, true);
+    document.addEventListener('mousedown', () => (globalTip = null), true);
+    return () => {
+      document.removeEventListener('mouseover', handleOver, true);
+      document.removeEventListener('mouseout', handleOut, true);
+    };
+  });
+
+
 
   function isDirectAria2Url(q: string): boolean {
     const clean = q.trim();
@@ -114,8 +167,6 @@
   let showSettings = $state(false);
   let showToolsSetup = $state(false);
   let showTools = $state(false);
-  let clipStart = $state('');
-  let clipEnd = $state('');
   let previewVideoId = $state<string | null>(null);
   let previewTitle = $state('');
   let previewUrl = $state('');
@@ -124,10 +175,18 @@
   let showError = $state(false);
   let downloadPath = $state('');
   let searchQuery = $state('');
+  let isMultilineInput = $state(false);
   let searchType = $state('auto');
   let searchEngine = $state('ytsearch12');
   let isExtracting = $state(false);
   let extractError = $state('');
+    $effect(() => {
+    if (!extractError) return;
+    const timer = setTimeout(() => {
+      extractError = '';
+    }, 5000);
+    return () => clearTimeout(timer);
+  });
   let searchResults = $state<MediaItem[]>([]);
   let selectedIds = $state<Record<string, boolean>>({});
   let chosenFormats = $state<Record<string, VideoFormatOption>>({});
@@ -672,7 +731,13 @@
   }
 
 
-  function triggerBackendDownload(task: DownloadTask & { customSubs?: string[] }) {
+  type QueuedDownloadTask = DownloadTask & {
+    customSubs?: string[];
+    clipStart?: string;
+    clipEnd?: string;
+  };
+
+  function triggerBackendDownload(task: QueuedDownloadTask) {
     const ariaEnabled = binaryTools.find((t) => t.id === 'aria2c')?.enabled ?? false;
     downloads = downloads.map((d) =>
       d.taskId === task.taskId
@@ -693,8 +758,8 @@
         ...baseSettings,
         embed_subs: hasCustomSubs ? true : baseSettings.embed_subs,
         sub_langs: hasCustomSubs ? task.customSubs : baseSettings.sub_langs,
-        clip_start: clipStart.trim(),
-        clip_end: clipEnd.trim()
+        clip_start: task.clipStart?.trim() || '',
+        clip_end: task.clipEnd?.trim() || ''
       }
     }).catch((err) => {
       downloads = downloads.map((d) =>
@@ -706,7 +771,8 @@
   async function queueDownload(
     item: MediaItem,
     format: VideoFormatOption,
-    selectedSubs?: string[]
+    selectedSubs?: string[],
+    trim?: { clipStart: string; clipEnd: string }
   ) {
     const taskId = `${item.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const targetUrl = item.webpage_url || (item as any).url;
@@ -733,8 +799,10 @@
             ? `${(format.filesize_mb / 1024).toFixed(2)} GB`
             : `${format.filesize_mb} MB`
           : '',
-        customSubs: selectedSubs
-      } as DownloadTask & { customSubs?: string[] },
+        customSubs: selectedSubs,
+        clipStart: trim?.clipStart?.trim() || '',
+        clipEnd: trim?.clipEnd?.trim() || ''
+      } as QueuedDownloadTask,
       ...downloads
     ];
 
@@ -779,6 +847,7 @@
     await invoke('pause_or_cancel_download', { taskId: task.taskId, action: 'pause' });
   }
 
+
   async function resumeDownload(task: DownloadTask) {
     downloads = downloads.map((d) =>
       d.taskId === task.taskId
@@ -809,6 +878,15 @@
       await cancelDownload(task);
     }
   }
+  function requeueBatchFromHistory(items: HistoryEntry[]) {
+    const valid = items.filter((e) => !!e.url);
+    if (valid.length === 0) return;
+
+    searchQuery = valid.map((e) => e.url).join(' ');
+    activeSidebar = 'search';
+    handleSearch();
+  }
+
 
   function requeueFromHistory(entry: HistoryEntry) {
     if (!entry.url) return;
@@ -888,17 +966,39 @@
 
     <main class="workspace">
       {#if activeSidebar === 'search'}
-        <div class="search-bar">
+        <div class="search-bar" class:multiline={isMultilineInput}>
           <div class="search-input-wrap">
-            <Link size={15} color="#9ca3af" />
+            <Link
+              size={15}
+              color="#9ca3af"
+              style={isMultilineInput ? 'margin-top: 10px; align-self: flex-start;' : ''}
+            />
             <div class="field-box">
-              <input
-                id="main-search-input"
-                type="text"
-                bind:value={searchQuery}
-                onkeydown={(e) => e.key === 'Enter' && handleSearch()}
-                placeholder=" "
-              />
+              {#if isMultilineInput}
+                <textarea
+                  id="main-search-input"
+                  class="multi-textarea"
+                  rows="4"
+                  bind:value={searchQuery}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault();
+                      handleSearch();
+                    }
+                  }}
+                  placeholder=" "
+                ></textarea>
+              {:else}
+			<input
+			  id="main-search-input"
+			  type="text"
+			  autocomplete="off"
+			  spellcheck="false"
+			  bind:value={searchQuery}
+			  onkeydown={(e) => e.key === 'Enter' && handleSearch()}
+			  placeholder=" "
+			/>
+              {/if}
               <label for="main-search-input" class="floating-label">
                 {t('search.placeholder')}
               </label>
@@ -931,48 +1031,30 @@
             <ChevronDown size={14} class="chevron" />
           </div>
 
-          <div class="clip-wrap" title={t('search.trim_tip')}>
-            <input
-              type="text"
-              bind:value={clipStart}
-              placeholder={t('search.trim_start')}
-            />
-            <span class="clip-sep">-</span>
-            <input
-              type="text"
-              bind:value={clipEnd}
-              placeholder={t('search.trim_end')}
-            />
-            {#if clipStart || clipEnd}
-              <button
-                type="button"
-                class="clear-clip-btn"
-                onclick={() => {
-                  clipStart = '';
-                  clipEnd = '';
-                }}
-                title={t('search.clear_trim')}
-              >
-                <X size={12} />
-              </button>
-            {/if}
-          </div>
+          <button
+            type="button"
+            class="batch-btn"
+            class:active={isMultilineInput}
+            onclick={() => (isMultilineInput = !isMultilineInput)}
+            data-tip={t('search.expand_input')}
+          >
+            <ChevronsUpDown size={16} />
+          </button>
 
           <button
             type="button"
-            class="folder-btn"
+            class="batch-btn"
             onclick={handleImportBatchFile}
-            title={t('search.batch_tip')}
-            style="height: 36px; width: 36px; flex-shrink: 0;"
+            data-tip={t('search.batch_tip')}
           >
-            <FileText size={16} color="#4b5563" />
+            <FileText size={16} />
           </button>
+
 
           <button class="search-submit" onclick={handleSearch} title={t('search.analyze_tip')}>
             <Search size={16} color="#ffffff" strokeWidth={2.2} />
           </button>
         </div>
-
 
         {#if clipboardUrl}
           <div class="clipboard-banner">
@@ -1025,6 +1107,12 @@
                   previewUrl = url;
                 }}
                 onDownload={queueDownload}
+                onRemove={(id) => {
+                  searchResults = searchResults.filter((r) => r.id !== id);
+                  const nextSel = { ...selectedIds };
+                  delete nextSel[id];
+                  selectedIds = nextSel;
+                }}
               />
             {/each}
           {:else if !isExtracting}
@@ -1033,6 +1121,7 @@
             </div>
           {/if}
         </div>
+
 
         {#if searchResults.length > 0}
           <div class="multi-bar">
@@ -1050,6 +1139,16 @@
               >
                 {t('search.clear')}
               </button>
+              <button
+                class="sel-all-btn remove-sel-btn"
+                disabled={selectedItems.length === 0}
+                onclick={() => {
+                  searchResults = searchResults.filter((r) => !selectedIds[r.id]);
+                  selectedIds = {};
+                }}
+              >
+                {t('search.remove_selected')} ({selectedItems.length})
+              </button>
             </div>
 
             <div class="multi-right">
@@ -1064,6 +1163,7 @@
             </div>
           </div>
         {/if}
+
 
       {:else if activeSidebar === 'downloads'}
         <div class="toolbar">
@@ -1157,11 +1257,16 @@
           onClear={() => syncHistory([])}
           onRemove={(id) => syncHistory(historyEntries.filter((e) => e.id !== id))}
           onRequeue={requeueFromHistory}
+          onRequeueBatch={requeueBatchFromHistory}
         />
-      {:else if activeSidebar === 'playlists'}
-        <PlaylistsPage onExplore={exploreSavedUrl} />
 
-      {:else}
+   {:else if activeSidebar === 'playlists'}
+     <PlaylistsPage onExplore={exploreSavedUrl} />
+
+   {:else if activeSidebar === 'source'}
+     <SourceViewerPage />
+
+   {:else}
         <div class="empty-view">
           Section: <strong>{activeSidebar}</strong>
         </div>
@@ -1217,578 +1322,17 @@
     showToolsSetup = true;
   }}
 />
+{#if globalTip}
+  <div
+    class="global-dark-tooltip"
+    style="left: {globalTip.x}px; top: {globalTip.y}px; transform: {globalTip.alignRight ? 'translateX(-100%)' : 'translateX(-50%)'};"
+  >
+    {globalTip.text}
+  </div>
+{/if}
+
 
 <style>
-  .clear-clip-btn {
-    background: none;
-    border: none;
-    color: #71717a;
-    cursor: pointer;
-    padding: 2px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 4px;
-    transition: all 0.12s;
-  }
-  .clear-clip-btn:hover {
-    color: #f87171;
-    background: rgba(239, 68, 68, 0.14);
-  }
-
-  .clip-wrap {
-    display: flex;
-    align-items: center;
-    height: 100%;
-    border-left: 1px solid #27272a;
-    padding: 0 6px;
-    background: #18181b;
-    flex-shrink: 0;
-  }
-  .clip-wrap input {
-    width: 74px;
-    border: none;
-    outline: none;
-    background: transparent;
-    font-size: 11.5px;
-    color: #f4f4f5;
-    text-align: center;
-  }
-  .clip-wrap input::placeholder {
-    color: #71717a;
-  }
-  .clip-sep {
-    color: #71717a;
-    font-size: 12px;
-  }
-
-  .app-shell {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-    background: #0d0d0f;
-    color: #f4f4f5;
-    border: 1px solid #27272a;
-  }
-  .main-body {
-    display: flex;
-    flex: 1;
-    overflow: hidden;
-    background: #0d0d0f;
-  }
-  .workspace {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    padding: 12px 16px 0 16px;
-    background: #0d0d0f;
-  }
-
-  .search-bar {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    height: 34px;
-    border: 1px solid #27272a;
-    border-radius: 4px;
-    overflow: visible !important;
-    background: #141416;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
-  }
-  .search-bar:hover {
-    border-color: #3f3f46;
-  }
-  .search-bar:focus-within {
-    border-color: var(--primary-blue, #38bdf8);
-    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
-  }
-  .search-input-wrap {
-    position: relative;
-    flex: 1;
-    min-width: 60px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 10px;
-    height: 100%;
-    color: #a1a1aa;
-    overflow: visible !important;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
-  }
-  .search-input-wrap:focus-within {
-    border-color: #38bdf8 !important;
-    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
-  }
-  .search-input-wrap input {
-    flex: 1;
-    width: 100%;
-    min-width: 0;
-    border: none;
-    outline: none;
-    background: transparent;
-    font-size: 13px;
-    color: #f4f4f5;
-  }
-  .search-input-wrap input::placeholder {
-    color: #71717a;
-  }
-  .select-wrap {
-    position: relative;
-    display: flex;
-    align-items: center;
-    height: 100%;
-    border-left: 1px solid #27272a;
-    background: #18181b;
-    flex-shrink: 0;
-  }
-  .select-wrap select {
-    appearance: none;
-    border: none;
-    outline: none;
-    background: transparent;
-    padding: 0 22px 0 8px;
-    font-size: 12px;
-    color: #d4d4d8;
-    color-scheme: dark;
-    cursor: pointer;
-    height: 100%;
-  }
-  .search-submit {
-    width: 48px;
-    height: 100%;
-    border: none;
-    border-top-right-radius: 3px;
-    border-bottom-right-radius: 3px;
-    background: #0284c7;
-    color: #ffffff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background 0.15s ease;
-  }
-  .search-submit:hover {
-    background: #0369a1;
-  }
-
-  .results-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 12px 0;
-  }
-  .center-msg {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-size: 13px;
-    color: #a1a1aa;
-  }
-  .center-msg.muted {
-    color: #71717a;
-  }
-  .error-banner {
-    background: rgba(239, 68, 68, 0.12);
-    border: 1px solid rgba(248, 113, 113, 0.28);
-    color: #fca5a5;
-    font-size: 12.5px;
-    padding: 10px 12px;
-    border-radius: 6px;
-  }
-
-  .toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-  }
-  .path-group {
-    display: flex;
-    align-items: center;
-    flex: 1;
-    border: 1px solid #27272a;
-    border-radius: 4px;
-    overflow: hidden;
-    height: 32px;
-    background: #141416;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
-  }
-  .path-group:hover {
-    border-color: #3f3f46;
-  }
-  .path-group:focus-within {
-    border-color: var(--primary-blue, #38bdf8);
-    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
-  }
-  .path-group .label {
-    background: #18181b;
-    padding: 0 10px;
-    font-size: 12px;
-    color: #a1a1aa;
-    border-right: 1px solid #27272a;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    white-space: nowrap;
-  }
-  .path-group input {
-    flex: 1;
-    border: none;
-    padding: 0 10px;
-    font-size: 12px;
-    color: #f4f4f5;
-    outline: none;
-    background: #141416;
-  }
-  .folder-btn {
-    border: none;
-    background: #18181b;
-    color: #a1a1aa;
-    padding: 0 10px;
-    height: 100%;
-    cursor: pointer;
-    border-left: 1px solid #27272a;
-    display: flex;
-    align-items: center;
-    transition: all 0.12s;
-  }
-  .folder-btn:hover {
-    background: #27272a;
-    color: #f4f4f5;
-  }
-
-  .bulk-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .bulk-btn {
-    height: 30px;
-    padding: 0 10px;
-    border: 1px solid #27272a;
-    background: #141416;
-    color: #a1a1aa;
-    border-radius: 4px;
-    font-size: 12px;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    cursor: pointer;
-    transition: all 0.12s;
-  }
-  .bulk-btn:hover {
-    border-color: rgba(56, 189, 248, 0.45);
-    color: var(--primary-blue, #38bdf8);
-    background: rgba(56, 189, 248, 0.12);
-  }
-  .bulk-btn.resume:hover {
-    border-color: rgba(52, 211, 153, 0.4);
-    color: #34d399;
-    background: rgba(16, 185, 129, 0.12);
-  }
-  .bulk-btn.cancel:hover {
-    border-color: rgba(248, 113, 113, 0.4);
-    color: #f87171;
-    background: rgba(239, 68, 68, 0.12);
-  }
-
-  .hint {
-    font-size: 12px;
-    color: var(--primary-blue, #38bdf8);
-    margin-top: 8px;
-  }
-  .list-area {
-    flex: 1;
-    overflow-y: auto;
-    color-scheme: dark;
-  }
-  .bottom-tabs {
-    height: 42px;
-    border-top: 1px solid #27272a;
-    display: flex;
-    align-items: center;
-    gap: 24px;
-  }
-  .bottom-tabs button {
-    background: none;
-    border: none;
-    font-size: 13px;
-    color: #a1a1aa;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    transition: color 0.12s;
-  }
-  .bottom-tabs button:hover {
-    color: #f4f4f5;
-  }
-  .bottom-tabs button.active {
-    color: var(--primary-blue, #38bdf8);
-    font-weight: 500;
-  }
-  .empty-view {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #71717a;
-    font-size: 14px;
-  }
-  .multi-bar {
-    height: 44px;
-    border-top: 1px solid #27272a;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: #0d0d0f;
-  }
-  .sel-all-btn {
-    background: #141416;
-    border: 1px solid #27272a;
-    color: #d4d4d8;
-    font-size: 12px;
-    padding: 5px 12px;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: all 0.12s;
-  }
-  .sel-all-btn:hover {
-    border-color: rgba(56, 189, 248, 0.45);
-    color: var(--primary-blue, #38bdf8);
-    background: rgba(56, 189, 248, 0.12);
-  }
-  .multi-right {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .sel-count {
-    font-size: 12px;
-    color: #a1a1aa;
-  }
-  .queue-sel-btn {
-    background: #0284c7;
-    color: #ffffff;
-    border: none;
-    font-size: 12.5px;
-    font-weight: 500;
-    padding: 6px 14px;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: background 0.15s;
-  }
-  .queue-sel-btn:hover:not(:disabled) {
-    background: #0369a1;
-  }
-  .queue-sel-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-  .clipboard-banner {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 8px;
-    padding: 6px 10px;
-    background: rgba(56, 189, 248, 0.1);
-    border: 1px solid rgba(56, 189, 248, 0.25);
-    border-radius: 5px;
-    font-size: 12px;
-  }
-  .clip-url {
-    flex: 1;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: #7dd3fc;
-  }
-  .clip-action {
-    background: #0284c7;
-    color: #ffffff;
-    border: none;
-    border-radius: 4px;
-    padding: 3px 10px;
-    font-size: 11.5px;
-    font-weight: 500;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background 0.12s;
-  }
-  .clip-action:hover {
-    background: #0369a1;
-  }
-
-  .field-box {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-    height: 100%;
-    display: flex;
-    align-items: center;
-  }
-  .field-box input {
-    width: 100%;
-    height: 100%;
-    border: none;
-    outline: none;
-    background: transparent;
-    font-size: 13px;
-    color: #f4f4f5;
-  }
-  .floating-label {
-    position: absolute;
-    left: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 12.5px;
-    color: #71717a;
-    pointer-events: none;
-    background: #141416;
-    padding: 0 5px;
-    border-radius: 3px;
-    white-space: nowrap;
-    transition: all 0.16s cubic-bezier(0.25, 0.1, 0.25, 1);
-  }
-  .field-box input:focus + .floating-label,
-  .field-box input:not(:placeholder-shown) + .floating-label {
-    top: -1px;
-    left: -16px;
-    transform: translateY(-50%);
-    font-size: 11px;
-    font-weight: 500;
-    color: #38bdf8;
-    background: #141416;
-  }
-
-  .confirm-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.72);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 400;
-  }
-  .confirm-box {
-    width: 340px;
-    max-width: 90vw;
-    background: #141416;
-    border: 1px solid #27272a;
-    border-radius: 10px;
-    padding: 18px 20px;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.75);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .confirm-box h4 {
-    margin: 0;
-    font-size: 15px;
-    color: #f4f4f5;
-  }
-  .confirm-box p {
-    margin: 0;
-    font-size: 12.5px;
-    color: #a1a1aa;
-    line-height: 1.45;
-  }
-  .confirm-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 6px;
-  }
-  .btn-no,
-  .btn-yes {
-    height: 32px;
-    padding: 0 14px;
-    border-radius: 5px;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.12s;
-  }
-  .btn-no {
-    border: 1px solid #2e2e33;
-    background: #1c1c1f;
-    color: #d4d4d8;
-  }
-  .btn-no:hover {
-    background: #27272a;
-    color: #f4f4f5;
-  }
-  .btn-yes {
-    border: none;
-    background: #dc2626;
-    color: #ffffff;
-  }
-  .btn-yes:hover {
-    background: #b91c1c;
-  }
-
-  .success-toast {
-    position: fixed;
-    top: 58px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: #18181b;
-    color: #f4f4f5;
-    padding: 12px 22px;
-    border-radius: 6px;
-    border: 1px solid #27272a;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7);
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-    font-size: 14.5px;
-    font-weight: 400;
-    z-index: 500;
-    pointer-events: none;
-    animation: toastPop 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
-  }
-  .check-circle {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: #16a34a;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  @keyframes toastPop {
-    from {
-      opacity: 0;
-      transform: translate(-50%, -10px);
-    }
-    to {
-      opacity: 1;
-      transform: translate(-50%, 0);
-    }
-  }
-
-  .playlist-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: rgba(56, 189, 248, 0.14);
-    border: 1px solid rgba(56, 189, 248, 0.25);
-    color: var(--primary-blue, #38bdf8);
-    font-size: 11px;
-    font-weight: 600;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
+  @import '$lib/styles/page.css';
 </style>
 

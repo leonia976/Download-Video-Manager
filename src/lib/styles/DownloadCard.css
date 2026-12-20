@@ -1,0 +1,211 @@
+.dl-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-main);
+  border-radius: 8px;
+  color: var(--text-primary);
+  user-select: none;
+}
+.dl-card.paused {
+  background: var(--bg-sidebar);
+  border-color: var(--border-main);
+}
+.thumb {
+  width: 112px;
+  height: 63px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-surface-hover);
+  flex-shrink: 0;
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.details {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.title {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.err-text {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.right-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.fmt-tag {
+  font-size: 11px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-main);
+  color: var(--text-muted);
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-right: 4px;
+}
+.ctrl-btn {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border-main);
+  background: var(--bg-surface-hover);
+  color: var(--text-muted);
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.ctrl-btn:hover {
+  border-color: var(--badge-blue-border);
+  color: var(--accent);
+  background: var(--badge-blue-bg);
+}
+.ctrl-btn.resume:hover {
+  border-color: var(--badge-green-border);
+  color: var(--badge-green-fg);
+  background: var(--badge-green-bg);
+}
+.ctrl-btn.cancel:hover {
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #dc2626;
+  background: rgba(239, 68, 68, 0.12);
+}
+.progress-track {
+  width: 100%;
+  height: 6px;
+  background: var(--border-main);
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 2px 0;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.18s linear;
+}
+.progress-fill.paused-fill {
+  background: var(--text-dim);
+}
+.stats-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.speed-txt {
+  color: var(--accent);
+  font-weight: 600;
+}
+.speed-txt.paused-txt {
+  color: var(--text-faint);
+}
+.done-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.done-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--badge-green-fg);
+  font-weight: 600;
+}
+.open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--badge-blue-bg);
+  color: var(--accent);
+  border: 1px solid var(--badge-blue-border);
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.open-btn:hover {
+  background: var(--badge-blue-border);
+}
+.err-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #dc2626;
+  font-weight: 500;
+}
+.progress-fill.indeterminate {
+  width: 100% !important;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 50%, var(--accent) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.thumb-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: linear-gradient(135deg, var(--bg-surface) 0%, var(--border-subtle) 100%);
+  color: var(--text-faint);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.thumb-placeholder.aria2-badge {
+  color: var(--accent);
+}
+.progress-fill.merging-fill {
+  background: #d97706;
+}
+.speed-txt.merging-txt {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.dl-card:hover {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--badge-blue-border);
+}

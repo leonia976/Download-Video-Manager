@@ -1,0 +1,72 @@
+.version-badge {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: var(--bg-surface-hover);
+    border: 1px solid var(--border-main);
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .titlebar {
+    height: 42px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 8px 0 14px;
+    background: var(--bg-sidebar);
+    border-bottom: 1px solid var(--border-main);
+    color: var(--text-primary);
+  }
+  .left, .right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .win-btn {
+    background: none;
+    border: none;
+    width: 30px;
+    height: 30px;
+    cursor: pointer;
+    border-radius: 4px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.12s, color 0.12s;
+  }
+.win-btn:hover {
+  background: transparent;
+  color: var(--accent);
+}
+  .win-btn.close:hover {
+    background: #dc2626;
+    color: #ffffff;
+  }
+  .creator-tag {
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--text-faint);
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+/* Icona Sole (in Dark Mode) */
+:global(:root[data-theme='dark']) .win-btn.theme-btn {
+  color: #fff200;
+}
+:global(:root[data-theme='dark']) .win-btn.theme-btn:hover {
+  background: transparent;
+  color: #ffaa00;
+}
+
+/* Icona Luna (in Light Mode) — blu/indaco brillante ben visibile su bianco */
+:global(:root[data-theme='light']) .win-btn.theme-btn {
+  color: #000000;
+}
+:global(:root[data-theme='light']) .win-btn.theme-btn:hover {
+  background: transparent;
+  color: #8a8988;
+}

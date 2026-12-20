@@ -46,6 +46,7 @@ fn exe_name(id: &str) -> &'static str {
         _ => "",
     }
 }
+
 pub fn get_ytdlp_path(app: &AppHandle) -> Result<PathBuf, String> {
     let bin_dir = get_bin_dir(app)?;
     let path = bin_dir.join(exe_name("yt-dlp"));
@@ -55,6 +56,7 @@ pub fn get_ytdlp_path(app: &AppHandle) -> Result<PathBuf, String> {
         Ok(PathBuf::from("yt-dlp"))
     }
 }
+
 fn read_binary_version(id: &str, path: &Path) -> String {
     if !path.exists() {
         return "Mancante".into();
@@ -119,7 +121,6 @@ pub fn get_default_download_dir(app: AppHandle) -> Result<String, String> {
     });
     Ok(dir.to_string_lossy().to_string())
 }
-
 #[tauri::command]
 pub async fn check_all_tools(app: AppHandle) -> Result<Vec<ToolStatus>, String> {
     let bin_dir = get_bin_dir(&app)?;
@@ -148,8 +149,13 @@ pub async fn check_all_tools(app: AppHandle) -> Result<Vec<ToolStatus>, String> 
 
     Ok(results)
 }
+
 #[tauri::command]
-pub async fn install_all_tools(app: AppHandle, force: bool) -> Result<(), String> {
+pub async fn install_all_tools(
+    app: AppHandle,
+    force: bool,
+    nightly: Option<bool>,
+) -> Result<(), String> {
     let bin_dir = get_bin_dir(&app)?;
     if force && bin_dir.exists() {
         let _ = fs::remove_dir_all(&bin_dir);
@@ -163,7 +169,11 @@ pub async fn install_all_tools(app: AppHandle, force: bool) -> Result<(), String
 
     // 1. yt-dlp
     if !bin_dir.join("yt-dlp.exe").exists() {
-        let url = concat!("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe");
+        let url = if nightly.unwrap_or(false) {
+            "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe"
+        } else {
+            "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
+        };
         let bytes = download_with_progress(&app, &client, "yt-dlp", url).await?;
         fs::write(bin_dir.join("yt-dlp.exe"), bytes).map_err(|e| e.to_string())?;
         emit_state(
@@ -177,9 +187,7 @@ pub async fn install_all_tools(app: AppHandle, force: bool) -> Result<(), String
 
     // 2. FFmpeg + FFprobe
     if !bin_dir.join("ffmpeg.exe").exists() || !bin_dir.join("ffprobe.exe").exists() {
-        let url = concat!(
-            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
-        );
+        let url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
         let bytes = download_with_progress(&app, &client, "ffmpeg", url).await?;
         emit_state(
             &app,
@@ -196,9 +204,7 @@ pub async fn install_all_tools(app: AppHandle, force: bool) -> Result<(), String
 
     // 3. aria2c (64-bit)
     if !bin_dir.join("aria2c.exe").exists() {
-        let url = concat!(
-            "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip"
-        );
+        let url = "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip";
         let bytes = download_with_progress(&app, &client, "aria2c", url).await?;
         emit_state(
             &app,
@@ -213,9 +219,7 @@ pub async fn install_all_tools(app: AppHandle, force: bool) -> Result<(), String
 
     // 4. Deno
     if !bin_dir.join("deno.exe").exists() {
-        let url = concat!(
-            "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip"
-        );
+        let url = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip";
         let bytes = download_with_progress(&app, &client, "deno", url).await?;
         emit_state(
             &app,
@@ -230,9 +234,7 @@ pub async fn install_all_tools(app: AppHandle, force: bool) -> Result<(), String
 
     // 5. AtomicParsley
     if !bin_dir.join("AtomicParsley.exe").exists() {
-        let url = concat!(
-            "https://github.com/wez/atomicparsley/releases/latest/download/AtomicParsleyWindows.zip"
-        );
+        let url = "https://github.com/wez/atomicparsley/releases/latest/download/AtomicParsleyWindows.zip";
         let bytes = download_with_progress(&app, &client, "atomicparsley", url).await?;
         emit_state(
             &app,
@@ -257,62 +259,109 @@ pub async fn install_all_tools(app: AppHandle, force: bool) -> Result<(), String
 
     Ok(())
 }
-
 async fn download_with_progress(
     app: &AppHandle,
     client: &reqwest::Client,
     id: &str,
     url: &str,
 ) -> Result<Vec<u8>, String> {
-    emit_state(
-        app,
-        id,
-        "downloading",
-        1,
-        &format!("[{}] Connection to GitHub...", id),
-    );
+    let mut last_err = String::new();
 
-    let res = client.get(url).send().await.map_err(|e| e.to_string())?;
-    if !res.status().is_success() {
-        return Err(format!(
-            "HTTP Error {} while downloading {}",
-            res.status(),
-            id
-        ));
-    }
+    for attempt in 1..=3 {
+        emit_state(
+            app,
+            id,
+            "downloading",
+            1,
+            &format!(
+                "[{}] Connection to GitHub{}...",
+                id,
+                if attempt > 1 {
+                    format!(" (retry {}/3)", attempt)
+                } else {
+                    String::new()
+                }
+            ),
+        );
 
-    let total = res.content_length().unwrap_or(0);
-    let mut downloaded: u64 = 0;
-    let mut buffer = Vec::new();
-    let mut stream = res.bytes_stream();
-    let mut last_pct = 0;
+        let res = match client.get(url).send().await {
+            Ok(r) => r,
+            Err(e) => {
+                last_err = e.to_string();
+                continue;
+            }
+        };
 
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| e.to_string())?;
-        downloaded += chunk.len() as u64;
-        buffer.extend_from_slice(&chunk);
+        if !res.status().is_success() {
+            last_err = format!("HTTP Error {} while downloading {}", res.status(), id);
+            continue;
+        }
 
-        if total > 0 {
-            let pct = ((downloaded * 90) / total) as u8;
-            if pct >= last_pct + 3 {
-                last_pct = pct;
-                let mb_done = downloaded as f64 / 1_048_576.0;
-                let mb_tot = total as f64 / 1_048_576.0;
-                emit_state(
-                    app,
-                    id,
-                    "downloading",
-                    pct,
-                    &format!(
-                        "[{}] Download {:.1} / {:.1} MB ({}%)",
-                        id, mb_done, mb_tot, pct
-                    ),
-                );
+        let total = res.content_length().unwrap_or(0);
+        let mut downloaded: u64 = 0;
+        let mut buffer = if total > 0 {
+            Vec::with_capacity(total as usize)
+        } else {
+            Vec::new()
+        };
+        let mut stream = res.bytes_stream();
+        let mut last_pct = 0;
+        let mut stream_ok = true;
+
+        while let Some(item) = stream.next().await {
+            match item {
+                Ok(chunk) => {
+                    downloaded += chunk.len() as u64;
+                    buffer.extend_from_slice(&chunk);
+
+                    if total > 0 {
+                        let pct = ((downloaded * 90) / total) as u8;
+                        if pct >= last_pct + 3 {
+                            last_pct = pct;
+                            let mb_done = downloaded as f64 / 1_048_576.0;
+                            let mb_tot = total as f64 / 1_048_576.0;
+                            emit_state(
+                                app,
+                                id,
+                                "downloading",
+                                pct,
+                                &format!(
+                                    "[{}] Download {:.1} / {:.1} MB ({}%)",
+                                    id, mb_done, mb_tot, pct
+                                ),
+                            );
+                        }
+                    }
+                }
+                Err(e) => {
+                    last_err = e.to_string();
+                    stream_ok = false;
+                    break;
+                }
             }
         }
+
+        if !stream_ok {
+            continue;
+        }
+
+        if total > 0 && downloaded < total {
+            last_err = format!(
+                "Incomplete download for {} ({}/{} bytes)",
+                id, downloaded, total
+            );
+            continue;
+        }
+
+        if url.ends_with(".zip") && (buffer.len() < 4 || &buffer[0..2] != b"PK") {
+            last_err = format!("Invalid ZIP header received for {}", id);
+            continue;
+        }
+
+        return Ok(buffer);
     }
 
-    Ok(buffer)
+    Err(last_err)
 }
 
 fn extract_exe_from_zip(
@@ -340,6 +389,7 @@ fn extract_exe_from_zip(
     ))
 }
 
+
 fn emit_state(app: &AppHandle, id: &str, status: &str, progress: u8, message: &str) {
     let _ = app.emit(
         "tool-progress",
@@ -351,46 +401,89 @@ fn emit_state(app: &AppHandle, id: &str, status: &str, progress: u8, message: &s
         },
     );
 }
-#[tauri::command]
-pub async fn update_ytdlp(app: tauri::AppHandle) -> Result<String, String> {
-    use tauri::Manager;
-    #[cfg(windows)]
-    use std::os::windows::process::CommandExt;
 
+#[tauri::command]
+pub async fn update_ytdlp(
+    app: tauri::AppHandle,
+    nightly: Option<bool>,
+) -> Result<String, String> {
     let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let bin_dir = base.join("bin");
     let ytdlp = bin_dir.join("yt-dlp.exe");
     let deno = bin_dir.join("deno.exe");
+    let is_nightly = nightly.unwrap_or(false);
 
-    if !ytdlp.exists() {
-        return Err("yt-dlp.exe not found in bin folder.".into());
-    }
-
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut results = Vec::new();
-
-        // 1. Aggiorna yt-dlp
-        let mut cmd_yt = std::process::Command::new(&ytdlp);
-        cmd_yt.arg("-U");
+    // 1. Prova l'aggiornamento integrato; se manca o è corrotto, segnala fallback
+    let ytdlp_clone = ytdlp.clone();
+    let update_res = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        if !ytdlp_clone.exists() {
+            return Err("missing".into());
+        }
+        let channel = if is_nightly { "nightly" } else { "stable" };
+        let mut cmd_yt = std::process::Command::new(&ytdlp_clone);
+        cmd_yt.args(["--update-to", channel]);
         #[cfg(windows)]
         cmd_yt.creation_flags(0x08000000);
 
         match cmd_yt.output() {
-            Ok(out) => {
+            Ok(out) if out.status.success() => {
                 let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
                 let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
                 let msg = if !stdout.is_empty() { stdout } else { stderr };
-                if out.status.success() {
-                    results.push(format!("yt-dlp: {}", if msg.is_empty() { "already updated" } else { &msg }));
+                Ok(if msg.is_empty() {
+                    "already updated".into()
                 } else {
-                    return Err(format!("yt-dlp error: {}", msg));
-                }
+                    msg
+                })
             }
-            Err(e) => return Err(format!("yt-dlp startup error: {}", e)),
+            _ => Err("corrupted".into()),
         }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
 
-        // 2. Aggiorna Deno (se installato)
-        if deno.exists() {
+    let mut results = Vec::new();
+
+    match update_res {
+        Ok(msg) => results.push(format!("yt-dlp: {}", msg)),
+        Err(_) => {
+            // Fallback automatico: elimina l'eseguibile corrotto/mancante e lo riscarica integro da GitHub
+            let _ = fs::create_dir_all(&bin_dir);
+            let _ = fs::remove_file(&ytdlp);
+
+            let client = reqwest::Client::builder()
+                .user_agent("DVM-Downloader/1.0")
+                .build()
+                .map_err(|e| e.to_string())?;
+
+            let url = if is_nightly {
+                concat!(
+                    "https://",
+                    "github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe"
+                )
+            } else {
+                concat!(
+                    "https://",
+                    "github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
+                )
+            };
+
+            let bytes = download_with_progress(&app, &client, "yt-dlp", url).await?;
+            fs::write(&ytdlp, bytes).map_err(|e| e.to_string())?;
+            emit_state(
+                &app,
+                "yt-dlp",
+                "ready",
+                100,
+                "[yt-dlp] Reinstalled cleanly.",
+            );
+            results.push("yt-dlp: reinstalled cleanly".into());
+        }
+    }
+
+    // 2. Aggiorna Deno (se installato)
+    if deno.exists() {
+        let deno_res = tauri::async_runtime::spawn_blocking(move || {
             let mut cmd_deno = std::process::Command::new(&deno);
             cmd_deno.arg("upgrade");
             #[cfg(windows)]
@@ -401,19 +494,27 @@ pub async fn update_ytdlp(app: tauri::AppHandle) -> Result<String, String> {
                 let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
                 let msg = if !stderr.is_empty() { stderr } else { stdout };
                 if out.status.success() {
-                    results.push(format!("Deno: {}", if msg.is_empty() { "already updated" } else { &msg }));
+                    Some(format!(
+                        "Deno: {}",
+                        if msg.is_empty() { "already updated" } else { &msg }
+                    ))
                 } else {
-                    results.push(format!("Deno (I notify): {}", msg));
+                    Some(format!("Deno: {}", msg))
                 }
+            } else {
+                None
             }
+        })
+        .await
+        .unwrap_or(None);
+
+        if let Some(d_msg) = deno_res {
+            results.push(d_msg);
         }
+    }
 
-        Ok(results.join("  •  "))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    Ok(results.join("  •  "))
 }
-
 
 #[tauri::command]
 pub fn open_folder_in_explorer(path: String) -> Result<(), String> {

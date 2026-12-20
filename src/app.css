@@ -1,11 +1,11 @@
 :root {
-  --bg-main: #0d0d0f;
-  --border-color: #27272a;
-  --primary-blue: #38bdf8;
-  --text-main: #f4f4f5;
-  --text-muted: #71717a;
-  --tooltip-bg: #18181b;
-  color-scheme: dark;
+  --bg-main: var(--bg-app);
+  --border-color: var(--border-main);
+  --primary-blue: var(--accent);
+  --text-main: var(--text-primary);
+  --text-muted: var(--text-faint);
+  --tooltip-bg: var(--bg-surface);
+  color-scheme: inherit;
 }
 
 * {
@@ -19,14 +19,14 @@
 html, body {
   height: 100vh;
   overflow: hidden;
-  background-color: var(--bg-main);
-  color: var(--text-main);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
 }
 
-/* Scrollbar personalizzate scure e comode da afferrare */
+/* Scrollbar personalizzate più larghe e comode da afferrare */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 14px;
+  height: 14px;
 }
 
 ::-webkit-scrollbar-track {
@@ -34,26 +34,46 @@ html, body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #323238;
-  border-radius: 99px;
+  background: var(--border-strong);
+  border-radius: 4px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #4b4b53;
+  background: var(--text-faint);
+  border-radius: 4px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:active {
-  background: #38bdf8;
+  background: var(--accent);
+  border-radius: 4px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
-::-webkit-scrollbar-corner {
-  background: transparent;
+/* Tema Dark / Lime (rimuovi questo blocco se preferisci i colori standard) */
+:root:not([data-theme='light']) ::-webkit-scrollbar-thumb {
+  background: rgba(163, 230, 53, 0.35);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+:root:not([data-theme='light']) ::-webkit-scrollbar-thumb:hover {
+  background: rgba(163, 230, 53, 0.65);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+:root:not([data-theme='light']) ::-webkit-scrollbar-thumb:active {
+  background: #a3e635;
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 
@@ -68,9 +88,13 @@ html, body {
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: var(--primary-blue);
+  background: #38bdf8;
   display: inline-block;
   animation: dot-bounce 0.9s infinite ease-in-out;
+}
+
+:root[data-theme='light'] .dots-loader i {
+  background: var(--accent);
 }
 
 .dots-loader i:nth-child(2) {
@@ -91,3 +115,4 @@ html, body {
     opacity: 1;
   }
 }
+
