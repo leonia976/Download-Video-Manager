@@ -10,8 +10,6 @@
 
 ## 🇮🇹 Versione Italiana
 
----
-
 ### ✨ Funzionalità Principali
 
 * **Ricerca ed Estrazione Rapida:**
