@@ -2,14 +2,9 @@
 ## Screenshots
 
 <p align="center">
-  <img width="1188" height="850" alt="dvm_g8OpqWmGQZ" src="https://github.com/user-attachments/assets/36a68435-b58f-43a8-915b-ef0c6e18c60a" />
-<img width="1188" height="850" alt="dvm_3RYBDDsLWV" src="https://github.com/user-attachments/assets/1eb3b2e9-bcc2-473d-bf4c-5a8ad70bccdb" />
-<img width="1188" height="850" alt="dvm_bL41WEgSgx" src="https://github.com/user-attachments/assets/49951974-a91c-42aa-a902-f11d78d8008f" />
-<img width="1188" height="850" alt="dvm_RGm7fTK97A" src="https://github.com/user-attachments/assets/7d8a6a50-23a6-4277-bc5c-524e3cb35398" />
-</p>
+  <img width="1188" height="850" alt="dvm_Gljv4ZeDO8" src="https://github.com/user-attachments/assets/4c5ced42-c4a5-404c-964b-3aa88676a10c" />
 
----
-A fast, lightweight, modern desktop application for Windows built with **Tauri v2**, **Rust**, and **SvelteKit (Svelte 5)**. DVM integrates `yt-dlp`, `FFmpeg`, `aria2c`, `Deno`, and an embedded WebView network sniffer into a clean, responsive interface.
+</p>
 
 ---
 
@@ -23,28 +18,154 @@ Download the latest portable Windows executable (`dvm.exe`) directly from the **
 
 ---
 
-## Key Features
+**DVM** è un'applicazione desktop moderna, veloce e leggera per Windows costruita con **Tauri v2 (Rust)** e **Svelte 5 (TypeScript)**. Offre un'interfaccia grafica completa e intuitiva per cercare, analizzare, ispezionare e scaricare video, audio, sottotitoli e playlist da YouTube e da centinaia di altre piattaforme tramite **yt-dlp**, **FFmpeg** e **aria2c**.
 
-### Media Extraction & Search
-* **Universal URL & Keyword Search:** Extract metadata, thumbnails, descriptions, and streams from YouTube and hundreds of supported sites, or search directly by keywords (`12`, `25`, `50`, or `100` results).
-* **Smart Batch & Dirty-Text URL Extractor:** Paste raw text blocks with mixed characters, symbols, or multiple URLs—or import a `.txt` / `.csv` / `.md` file—to automatically extract, clean, deduplicate, and queue all valid links.
-* **Playlist & Radio Mix Support:** Automatically detects playlists and mixes, allowing selective or bulk downloading.
-* **Time-Range Trimming:** Cut and download specific segments (`HH:MM:SS` or `MM:SS`) without downloading the entire video.
+> 🇬🇧 **[English version below](#-english-version)**
 
-### High-Speed Multi-Engine Downloading
-* **yt-dlp + FFmpeg Integration:** Select exact video resolutions (up to 4K/8K HDR, AV1/VP9/H.264), audio-only presets (`MP3` 128–320 kbps, `M4A`, `OPUS`), multi-language audio tracks, and embedded or separate subtitles.
-* **aria2c 16-Connection Accelerator:** Automatically accelerates direct file links (`.mp4`, `.mkv`, `.zip`, `.iso`, etc.) and `magnet:?` links using multi-threaded connections.
-* **Live Queue & Speed Sparklines:** Manage concurrent downloads (`1` to `10` simultaneous tasks), set bandwidth limits (`1 MB/s` to `Unlimited`), pause/resume individual or bulk tasks, and monitor real-time throughput curves per download card.
-* **SponsorBlock & Metadata Embedding:** Automatically skip sponsor segments, embed chapters, cover thumbnails, and metadata tags.
+---
 
-### Built-in Web Stream Sniffer
-* **Embedded Network Interceptor:** Open any webpage in a background WebView to capture hidden `.m3u8` (HLS master/variant playlists), `.mpd` (DASH), and direct `.mp4` streams along with required `Referer` headers.
+## 🇮🇹 Versione Italiana
 
-### Activity History & Customization
-* **Interactive Activity Heatmap:** GitHub-style contribution calendar (`30`, `90`, or `365` days) tracking daily downloads, active days, and consecutive streaks with locale-aware date formatting.
-* **Authentication Cookies:** Use active browser sessions (`Chrome`, `Edge`, `Firefox`, `Brave`, `Opera`, `Vivaldi`) or a Netscape `cookies.txt` file for age-restricted or private content.
-* **Dynamic JSON Localization & Config Backup:** Export/import custom UI language packs (`.json`) and full configuration backups in one click.
-* **Built-in Tool Manager:** Check versions and update `yt-dlp`, `FFmpeg`, `aria2c`, and `Deno` directly from the settings panel.
+### ✨ Funzionalità Principali
+
+* **Ricerca ed Estrazione Rapida:**
+  * Incolla un link diretto (singolo video, canale o playlist) oppure cerca per parole chiave direttamente su YouTube (con scelta del numero di risultati: 12, 25, 50, 100).
+  * **Input Multi-linea e Importazione Batch (`.txt`):** espandi la barra di ricerca per incollare più URL contemporaneamente oppure carica un file di testo con una lista di link.
+  * **Rilevamento Automatico Appunti:** rileva gli URL copiati negli appunti e propone l'analisi immediata con un clic.
+  * **Anteprima Video Integrata:** riproduci l'anteprima del video direttamente nell'app prima di scaricarlo.
+
+* **Selezione Avanzata Formati e Taglio Clip:**
+  * Pannello dettagliato a 4 schede per ogni media: **Video**, **Audio**, **MP3** e **Sottotitoli** (con filtro per lingua e supporto sottotitoli generati automaticamente).
+  * Indicazione chiara di risoluzione, codec (`AV1`, `VP9`, `H.264`, `OPUS`, `AAC`), FPS, badge **HDR** e **Best**, e dimensione stimata.
+  * **Taglio Temporale (Trim):** imposta inizio e fine clip (`HH:MM:SS`) per scaricare solo la porzione desiderata.
+  * **Download Multipli (Batch):** seleziona più elementi dalla lista dei risultati e avvia il download simultaneo.
+
+* **Analizzatore JSON Grezzo (`-j` / `-J`) & Selettore ID (`-f`):**
+  * Esegui l'ispezione tecnica completa dei metadati con `yt-dlp -j` (video singolo) o `-J` (playlist).
+  * **Tabella Interattiva degli Stream:** clicca sugli **ID** reali dei flussi (es. `248` + `251`) per comporre automaticamente la stringa `CODICE (-f)` e avviare il download diretto con quella combinazione esatta.
+  * **Vista JSON Completo:** visualizza l'intero output JSON con sintassi colorata e copia rapida negli appunti.
+
+* **Web Traffic Sniffer Integrato:**
+  * Intercetta flussi multimediali (`HLS / .m3u8`, `DASH / .mpd`, `MP4`, audio) direttamente dalle pagine web in tempo reale e inviali con un clic alla coda di download.
+
+* **Gestione Coda Download, Playlist e Cronologia:**
+  * **Download Simultanei Configurabili:** controlla il numero massimo di download paralleli tramite uno slider dedicato e gestisci ogni attività (Pausa, Riprendi, Annulla, doppio clic rapido sulla scheda).
+  * **Playlist e Canali Salvati:** salva i tuoi canali o playlist preferiti per esplorarne i nuovi contenuti in qualsiasi momento.
+  * **Cronologia Completa:** consulta i download completati, riapri i file o reinserisci in coda singoli elementi o interi gruppi.
+
+* **Gestione Componenti e Modalità Portatile:**
+  * **Installazione e Aggiornamento Automatico:** scarica, verifica e aggiorna `yt-dlp` (anche canale *Nightly*), `FFmpeg` e `aria2c` direttamente dall'interfaccia.
+  * **Modalità Portatile:** supporta l'esecuzione completamente autonoma senza lasciare tracce nel sistema, con pulizia rapida dei dati portatili.
+
+* **Personalizzazione e Strumenti Extra:**
+  * **Doppio Tema:** passa istantaneamente tra il tema **Grafite Dark** e il tema **Bianco Puro & Azzurro** tramite l'icona Sole/Luna nella barra del titolo.
+  * **Sistema Multilingua Estensibile:** supporto lingue integrate ed esportazione/importazione di pacchetti lingua personalizzati in formato `.json`.
+  * **Log in Tempo Reale & Visualizzatore Codice Sorgente:** console live per il debug dei comandi `yt-dlp` e ispezione integrata del codice sorgente del progetto.
+
+---
+
+### 🛠️ Stack Tecnologico
+
+* **Backend:** Rust + Tauri v2
+* **Frontend:** Svelte 5 (Runes), TypeScript, CSS Variables
+* **Motore Multimediale:** `yt-dlp`, `FFmpeg`, `aria2c`
+* **Icone:** `@lucide/svelte`
+
+---
+
+### 🚀 Avvio in Sviluppo e Compilazione
+
+```bash
+# Installa le dipendenze frontend
+npm install
+
+# Avvia l'app in modalità sviluppo
+npm run tauri dev
+
+# Compila l'eseguibile finale per Windows
+npm run tauri build
+```
+
+---
+---
+
+## 🇬🇧 English Version
+
+### ✨ Key Features
+
+* **Fast Search & Metadata Extraction:**
+  * Paste a direct link (single video, channel, or playlist) or search by keywords directly on YouTube (configurable result count: 12, 25, 50, 100).
+  * **Multi-line Input & Batch Import (`.txt`):** expand the search bar to paste multiple URLs at once or load a text file containing a list of links.
+  * **Smart Clipboard Detection:** automatically detects copied URLs and offers one-click extraction.
+  * **Built-in Video Preview:** preview videos directly inside the app before downloading.
+
+* **Advanced Format Selection & Clip Trimming:**
+  * Detailed 4-tab drawer for every media card: **Video**, **Audio**, **MP3**, and **Subtitles** (with language filtering and auto-generated subtitle support).
+  * Clear badges for resolution, codecs (`AV1`, `VP9`, `H.264`, `OPUS`, `AAC`), FPS, **HDR**, **Best**, and estimated file size.
+  * **Time Range Trimming:** specify start and end timestamps (`HH:MM:SS`) to download only the exact segment you need.
+  * **Batch Downloads:** select multiple items from search results and queue them all at once.
+
+* **Raw JSON Inspector (`-j` / `-J`) & Custom Format ID (`-f`) Builder:**
+  * Run raw `yt-dlp -j` (single video) or `-J` (full playlist) inspections directly from the sidebar.
+  * **Interactive Stream Table:** click on raw stream **IDs** (e.g., `248` + `251`) to automatically build the `CODE (-f)` string and trigger a direct download with that exact combination.
+  * **Syntax-Highlighted Full JSON View:** inspect the complete formatted JSON payload with one-click copy.
+
+* **Built-in Web Traffic Sniffer:**
+  * Capture streaming media (`HLS / .m3u8`, `DASH / .mpd`, `MP4`, audio streams) from web pages in real time and send them straight to the download queue.
+
+* **Download Queue, Saved Playlists & History:**
+  * **Configurable Concurrency:** adjust the maximum number of simultaneous downloads and control every task (Pause, Resume, Cancel, or double-click any card to toggle pause).
+  * **Saved Playlists & Channels:** bookmark favorite channels or playlists to browse new uploads anytime.
+  * **Full Chronology:** view completed downloads, open output folders, or re-queue single or batch items.
+
+* **Dependency Manager & Portable Mode:**
+  * **One-Click Setup & Updates:** automatically download, verify, and update `yt-dlp` (including *Nightly* builds), `FFmpeg`, and `aria2c` inside the app.
+  * **Portable Mode Support:** run cleanly as a portable app with built-in portable data cleanup.
+
+* **Customization & Built-in Developer Tools:**
+  * **Dual Theme System:** switch seamlessly between **Graphite Dark** and **Pure White & Blue** themes via the Sun/Moon toggle in the custom title bar.
+  * **Extensible Localization (i18n):** built-in multi-language support with `.json` language pack import/export.
+  * **Real-Time Logs & Source Code Viewer:** live console output for troubleshooting and an integrated project source code browser.
+---
+## 🇬🇧 English Version
+
+### ✨ Key Features
+
+* **Fast Search & Metadata Extraction:**
+  * Paste a direct link (single video, channel, or playlist) or search by keywords directly on YouTube (configurable result count: 12, 25, 50, 100).
+  * **Multi-line Input & Batch Import (`.txt`):** expand the search bar to paste multiple URLs at once or load a text file containing a list of links.
+  * **Smart Clipboard Detection:** automatically detects copied URLs and offers one-click extraction.
+  * **Built-in Video Preview:** preview videos directly inside the app before downloading.
+
+* **Advanced Format Selection & Clip Trimming:**
+  * Detailed 4-tab drawer for every media card: **Video**, **Audio**, **MP3**, and **Subtitles** (with language filtering and auto-generated subtitle support).
+  * Clear badges for resolution, codecs (`AV1`, `VP9`, `H.264`, `OPUS`, `AAC`), FPS, **HDR**, **Best**, and estimated file size.
+  * **Time Range Trimming:** specify start and end timestamps (`HH:MM:SS`) to download only the exact segment you need.
+  * **Batch Downloads:** select multiple items from search results and queue them all at once.
+
+* **Raw JSON Inspector (`-j` / `-J`) & Custom Format ID (`-f`) Builder:**
+  * Run raw `yt-dlp -j` (single video) or `-J` (full playlist) inspections directly from the sidebar.
+  * **Interactive Stream Table:** click on raw stream **IDs** (e.g., `248` + `251`) to automatically build the `CODE (-f)` string and trigger a direct download with that exact combination.
+  * **Syntax-Highlighted Full JSON View:** inspect the complete formatted JSON payload with one-click copy.
+
+* **Built-in Web Traffic Sniffer:**
+  * Capture streaming media (`HLS / .m3u8`, `DASH / .mpd`, `MP4`, audio streams) from web pages in real time and send them straight to the download queue.
+
+* **Download Queue, Saved Playlists & History:**
+  * **Configurable Concurrency:** adjust the maximum number of simultaneous downloads and control every task (Pause, Resume, Cancel, or double-click any card to toggle pause).
+  * **Saved Playlists & Channels:** bookmark favorite channels or playlists to browse new uploads anytime.
+  * **Full Chronology:** view completed downloads, open output folders, or re-queue single or batch items.
+
+* **Dependency Manager & Portable Mode:**
+  * **One-Click Setup & Updates:** automatically download, verify, and update `yt-dlp` (including *Nightly* builds), `FFmpeg`, and `aria2c` inside the app.
+  * **Portable Mode Support:** run cleanly as a portable app with built-in portable data cleanup.
+
+* **Customization & Built-in Developer Tools:**
+  * **Dual Theme System:** switch seamlessly between **Graphite Dark** and **Pure White & Blue** themes via the Sun/Moon toggle in the custom title bar.
+  * **Extensible Localization (i18n):** built-in multi-language support with `.json` language pack import/export.
+  * **Real-Time Logs & Source Code Viewer:** live console output for troubleshooting and an integrated project source code browser.
+
+---
 
 ---
 
@@ -56,27 +177,27 @@ Download the latest portable Windows executable (`dvm.exe`) directly from the **
 
 ---
 
-## Build from Source
+### 🛠️ Tech Stack
 
-### Prerequisites
-1. **Node.js** (v18+) & **pnpm** (`npm install -g pnpm`)
-2. **Rust Toolchain** (`rustup` with MSVC build tools on Windows)
-3. **WebView2 Runtime** (pre-installed on Windows 10/11)
-
-### Steps
-```bash
-# 1. Install dependencies
-pnpm install
-
-# 2. Run in development mode
-pnpm tauri dev
-
-# 3. Build standalone portable executable
-pnpm tauri build --no-bundle
-```
-The compiled binary will be generated at `src-tauri/target/release/dvm.exe`.
+* **Backend:** Rust + Tauri v2
+* **Frontend:** Svelte 5 (Runes), TypeScript, CSS Custom Properties
+* **Media Engines:** `yt-dlp`, `FFmpeg`, `aria2c`
+* **Icons:** `@lucide/svelte`
 
 ---
+
+### 🚀 Development & Build
+
+```bash
+# Install frontend dependencies
+npm install
+
+# Run in development mode
+npm run tauri dev
+
+# Build production Windows executable
+npm run tauri build
+```
 
 ## Disclaimer
 
