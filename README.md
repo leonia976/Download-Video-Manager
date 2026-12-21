@@ -9,6 +9,7 @@
 
 > 🇬🇧 **[English version below](#-english-version)**
 
+## 🇮🇹 Versione Italiana
 ---
 
 ### ✨ Funzionalità Principali
