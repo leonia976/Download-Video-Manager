@@ -271,17 +271,6 @@
   overflow: hidden;
   color: var(--text-primary);
 }
-/* Evita che il tooltip della prima colonna (ID) venga tagliato dal bordo sinistro */
-.fmt-table td:first-child {
-  position: relative;
-}
-
-.id-pill-btn::after,
-.id-pill-btn[data-tip]::after {
-  left: 0 !important;
-  right: auto !important;
-  transform: translateX(0) !important;
-}
 .insp-url-box {
   flex: 1;
   min-width: 0;
