@@ -291,7 +291,7 @@
         id: `sniff-${Date.now()}`,
         title: stream.title || 'Stream Web',
         webpage_url: stream.url,
-        thumbnail: '',
+        thumbnail: stream.thumbnail || '',
         duration: '',
         uploader: 'Web Sniffer',
         formats: [{ format_id: 'best', label: stream.streamType, ext: 'mp4', size_str: '' }]
@@ -299,6 +299,8 @@
       { format_id: 'best', label: stream.streamType, ext: 'mp4', size_str: '' }
     );
   }
+
+
 
   async function syncHistory(updated: HistoryEntry[]) {
     historyEntries = updated;

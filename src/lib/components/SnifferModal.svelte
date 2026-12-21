@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
-  import { X, Radar, Play, Square, Download, Copy, Check, Trash2 } from '@lucide/svelte';
+  import { X, Radar, Play, Square, Download, Copy, Check, Trash2, Film } from '@lucide/svelte';
   import { t } from '$lib/i18n.svelte';
 
   export interface StreamVariant {
@@ -16,6 +16,7 @@
     streamType: string;
     referer: string;
     title: string;
+    thumbnail?: string;
     isMaster?: boolean;
     variants?: StreamVariant[];
   }
@@ -33,17 +34,6 @@
   let errorMsg = $state('');
   let streams = $state<SniffedStream[]>([]);
   let copiedId = $state<string | null>(null);
-  let isValidTargetUrl = $derived.by(() => {
-    const clean = targetUrl.trim();
-    if (!clean || /\s/.test(clean) || !clean.includes('.')) return false;
-    try {
-      const normalized = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
-      const u = new URL(normalized);
-      return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname.includes('.');
-    } catch {
-      return false;
-    }
-  });
   let isClosing = $state(false);
   let originStyle = $state('0px 100%');
 
@@ -70,6 +60,7 @@
         stream_type: string;
         referer: string;
         title: string;
+        thumbnail: string;
         is_master: boolean;
         variants: StreamVariant[];
       }>('sniffed-stream', (event) => {
@@ -86,6 +77,7 @@
           streamType: p.stream_type,
           referer: p.referer,
           title: p.title,
+          thumbnail: p.thumbnail || '',
           isMaster: p.is_master,
           variants: p.variants || []
         };
@@ -158,12 +150,10 @@
   }
 </script>
 
-
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="backdrop" class:closing={isClosing}>
-
+  <div class="backdrop" class:closing={isClosing}>
     <div
       class="modal"
       class:closing={isClosing}
@@ -182,6 +172,7 @@
           <X size={16} />
         </button>
       </div>
+
       <div class="bar-row">
         <div class="url-box">
           <input
@@ -203,14 +194,11 @@
         </div>
 
         <button
-		
           type="button"
-		  
           class="scan-btn"
           class:stop={isSniffing}
           onclick={toggleSniffer}
         >
-		
           {#if isSniffing}
             <Square size={13} />
             <span>{t('sniffer.stop')}</span>
@@ -219,6 +207,7 @@
             <span>{t('sniffer.start')}</span>
           {/if}
         </button>
+
         {#if streams.length > 0}
           <button
             type="button"
@@ -238,13 +227,19 @@
       <div class="streams-list">
         {#if streams.length === 0}
           <div class="empty">
-            {isSniffing
-              ? t('sniffer.empty_listening')
-              : t('sniffer.empty_idle')}
+            {isSniffing ? t('sniffer.empty_listening') : t('sniffer.empty_idle')}
           </div>
         {:else}
           {#each streams as s (s.id)}
             <div class="stream-card" class:master-card={s.isMaster}>
+              <div class="stream-thumb">
+                {#if s.thumbnail}
+                  <img src={s.thumbnail} alt={s.title} loading="lazy" />
+                {:else}
+                  <Film size={18} />
+                {/if}
+              </div>
+
               <div class="stream-info">
                 <div class="stream-top">
                   <span class="type-badge" class:master={s.isMaster}>{s.streamType}</span>
@@ -310,4 +305,3 @@
 <style>
   @import '$lib/styles/SnifferModal.css';
 </style>
-
