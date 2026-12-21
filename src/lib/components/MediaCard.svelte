@@ -58,13 +58,27 @@
     duration_str: string;
     thumbnail: string;
     webpage_url: string;
+    webpage_url_domain?: string; // <-- Aggiungi questa riga
     extractor: string;
     description?: string | null;
     formats: VideoFormatOption[];
     audio_tracks?: AudioTrackOption[];
     subtitles?: SubtitleOption[];
   }
-
+  let domainName = $derived.by(() => {
+    if (item.webpage_url_domain) return item.webpage_url_domain;
+    try {
+      return new URL(item.webpage_url).hostname.replace(/^www\./, '');
+    } catch {
+      return item.extractor;
+    }
+  });
+    let showDomainPill = $derived.by(() => {
+    if (!domainName) return false;
+    const ext = (item.extractor ?? '').toLowerCase();
+    const dom = domainName.toLowerCase();
+    return ext !== dom && !dom.startsWith(ext + '.');
+  });
   let {
     item,
     selected = $bindable(),
@@ -301,13 +315,16 @@
       {/if}
       <span class="duration-badge">{item.duration_str}</span>
     </div>
-    <div class="info-col">
-      <div class="title" title={item.title}>{item.title}</div>
-      <div class="meta-row">
-        <span class="uploader"><User size={12} /><span>{item.uploader}</span></span>
-        <span class="source-pill">{item.extractor}</span>
-        {#if playlistIndex}<span class="pl-badge">Playlist #{playlistIndex}</span>{/if}
-      </div>
+<div class="info-col">
+  <div class="title" title={item.title}>{item.title}</div>
+  <div class="meta-row">
+    <span class="uploader"><User size={12} /><span>{item.uploader}</span></span>
+    <span class="source-pill">{item.extractor}</span>
+    {#if showDomainPill}
+      <span class="source-pill">{domainName}</span>
+    {/if}
+    {#if playlistIndex}<span class="pl-badge">Playlist #{playlistIndex}</span>{/if}
+  </div>
 
       <div class="actions-row">
         <button

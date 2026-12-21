@@ -214,13 +214,52 @@
   background: var(--badge-blue-border);
 }
 
+/* Switch compatto con pallino snello per .toggle */
 .toggle {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--badge-blue-fg);
-  color-scheme: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 34px;
+  height: 18px;
+  margin: 0;
+  border: none;
+  border-radius: 999px;
+  background-color: var(--border-strong);
   cursor: pointer;
   flex-shrink: 0;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.toggle::before {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  left: 3px;
+  top: 3px;
+  background-color: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: transform 0.2s ease;
+}
+.toggle:checked {
+  background-color: var(--accent);
+  box-shadow: 0 0 8px rgba(2, 132, 199, 0.45);
+}
+.toggle:checked::before {
+  transform: translateX(16px);
+}
+.toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+:global(:root[data-theme='light']) .toggle {
+  background-color: #cbd5e1;
+  border: none;
+}
+:global(:root[data-theme='light']) .toggle:checked {
+  background-color: var(--accent);
+  border: none;
+  box-shadow: 0 0 8px rgba(4, 63, 119, 0.35);
 }
 
 .modal-footer {
@@ -258,19 +297,16 @@
   cursor: pointer;
   transition: background-color 0.12s, border-color 0.12s, color 0.12s;
 }
-
 .save-btn:hover {
   background: transparent;
   border-color: var(--border-main);
   color: #38bdf8;
 }
-
 :global(:root[data-theme='light']) .save-btn {
   background: transparent;
   border-color: var(--border-main);
   color: #626868;
 }
-
 :global(:root[data-theme='light']) .save-btn:hover {
   background: transparent;
   border-color: var(--border-main);
@@ -295,14 +331,13 @@
   border-color: rgba(220, 38, 38, 0.55);
 }
 .danger-btn.solid {
-  background: #dc2626;
-  border-color: #dc2626;
+  background: #991b1b;
+  border-color: #b91c1c;
   color: #ffffff;
 }
 .danger-btn.solid:hover {
-  background: #b91c1c;
+  background: #dc2626;
 }
-
 /* Card dello slider Matrix */
 .slider-setting-row {
   align-items: flex-start;
@@ -456,6 +491,7 @@
 .animated-track-wrap:hover .visual-thumb {
   transform: scale(1.07);
 }
+
 .native-range-overlay {
   position: absolute;
   inset: 0;
@@ -471,6 +507,7 @@
   font-size: 11px;
   color: var(--text-faint);
 }
+
 /* Effetto Overdrive Matrix al valore massimo */
 .animated-track-wrap.maxed .track-bg {
   border-color: #00ff41;
@@ -497,101 +534,110 @@
   box-shadow: 0 0 16px #00ff41, 0 0 26px rgba(0, 255, 65, 0.85);
   transform: scale(1.1);
 }
-
 .animated-track-wrap.maxed .visual-thumb i {
-background: #052e16;
-box-shadow: none;
+  background: #052e16;
+  box-shadow: none;
 }
 @keyframes hackerScan {
-0% { transform: translateX(-100%); }
-100% { transform: translateX(100%); }
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
+
 .sub-lang-btn {
-padding: 4px 10px;
-font-size: 12px;
-border-radius: 6px;
-cursor: pointer;
-border: 1px solid var(--border-main);
-background: var(--bg-surface-hover);
-color: var(--text-secondary);
-font-weight: 400;
-transition: all 0.12s;
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 1px solid var(--border-main);
+  background: var(--bg-surface-hover);
+  color: var(--text-secondary);
+  font-weight: 400;
+  transition: all 0.12s;
 }
 .sub-lang-btn:hover {
-background: var(--border-main);
-border-color: var(--border-strong);
-color: var(--text-primary);
+  background: var(--border-main);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
 .sub-lang-btn.active {
-border-color: var(--badge-blue-fg);
-background: var(--badge-blue-bg);
-color: var(--badge-blue-fg);
-font-weight: 600;
+  border-color: var(--badge-blue-fg);
+  background: var(--badge-blue-bg);
+  color: var(--badge-blue-fg);
+  font-weight: 600;
 }
+
 .switch {
-position: relative;
-display: inline-block;
-width: 38px;
-height: 22px;
-flex-shrink: 0;
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 18px;
+  flex-shrink: 0;
 }
 .switch input {
-opacity: 0;
-width: 0;
-height: 0;
-margin: 0;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
 }
 .slider {
-position: absolute;
-cursor: pointer;
-inset: 0;
-background-color: var(--border-strong);
-border-radius: 999px;
-transition: background-color 0.2s ease, box-shadow 0.2s ease;
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background-color: var(--border-strong);
+  border-radius: 999px;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
 .slider::before {
-position: absolute;
-content: "";
-height: 16px;
-width: 16px;
-left: 3px;
-bottom: 3px;
-background-color: #ffffff;
-border-radius: 50%;
-box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-transition: transform 0.2s ease;
+  position: absolute;
+  content: "";
+  height: 12px;
+  width: 12px;
+  left: 3px;
+  top: 3px;
+  background-color: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: transform 0.2s ease;
 }
 .switch input:checked + .slider {
-background-color: var(--accent);
-box-shadow: 0 0 8px rgba(2, 132, 199, 0.45);
+  background-color: var(--accent);
+  box-shadow: 0 0 8px rgba(2, 132, 199, 0.45);
 }
 .switch input:checked + .slider::before {
-transform: translateX(16px);
+  transform: translateX(16px);
 }
 .switch input:disabled + .slider {
-opacity: 0.5;
-cursor: not-allowed;
+  opacity: 0.5;
+  cursor: not-allowed;
 }
+:global(:root[data-theme='light']) .slider {
+  background-color: #cbd5e1;
+}
+:global(:root[data-theme='light']) .switch input:checked + .slider {
+  background-color: var(--accent);
+  box-shadow: 0 0 8px rgba(4, 63, 119, 0.35);
+}
+
 .nightly-badge {
-position: relative;
-display: inline-flex;
-align-items: center;
-gap: 6px;
-padding: 2px 8px;
-background: var(--badge-green-bg);
-border: 1px solid var(--badge-green-border);
-border-radius: 99px;
-color: var(--badge-green-fg);
-font-size: 10.5px;
-font-weight: 700;
-line-height: 1.2;
-z-index: 1;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  background: var(--badge-green-bg);
+  border: 1px solid var(--badge-green-border);
+  border-radius: 99px;
+  color: var(--badge-green-fg);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  z-index: 1;
 }
 .lime-dot {
-width: 6px;
-height: 6px;
-border-radius: 50%;
-background-color: #16a34a;
-box-shadow: 0 0 6px rgba(22, 163, 74, 0.7);
-flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #16a34a;
+  box-shadow: 0 0 6px rgba(22, 163, 74, 0.7);
+  flex-shrink: 0;
 }

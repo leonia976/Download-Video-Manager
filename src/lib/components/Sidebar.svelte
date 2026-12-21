@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    Search, ListVideo, Code2, Clock, Download,
+    Search, ListVideo, Code2, Clock, Download, FileJson,
     Wrench, Settings, Radar, Info, FolderOpen, HelpCircle, Terminal, RotateCcw
   } from '@lucide/svelte';
   import { t } from '$lib/i18n.svelte';
@@ -21,6 +21,7 @@
     { id: 'search', icon: Search, label: t('nav.search') },
     { id: 'playlists', icon: ListVideo, label: t('nav.playlists') },
     { id: 'sniffer', icon: Radar, label: t('nav.sniffer') },
+    { id: 'inspector', icon: FileJson, label: t('nav.inspector') },
     { id: 'history', icon: Clock, label: t('nav.history') },
     { id: 'downloads', icon: Download, label: t('nav.downloads') },
     { id: 'source', icon: Code2, label: t('nav.source') },
@@ -85,5 +86,3 @@
 <style>
   @import '$lib/styles/Sidebar.css';
 </style>
-
-

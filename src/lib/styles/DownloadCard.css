@@ -111,12 +111,18 @@
 }
 .progress-fill {
   height: 100%;
-  background: var(--accent);
+  background: #84cc16; /* <-- metti qui il colore che preferisci per il Dark (es. #84cc16 lime, #38bdf8 celeste, #22c55e verde) */
   transition: width 0.18s linear;
 }
+
+:global(:root[data-theme='light']) .progress-fill {
+  background: var(--accent);
+}
+
 .progress-fill.paused-fill {
   background: var(--text-dim);
 }
+
 .stats-row {
   display: flex;
   justify-content: space-between;
@@ -124,13 +130,7 @@
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
-.speed-txt {
-  color: var(--accent);
-  font-weight: 600;
-}
-.speed-txt.paused-txt {
-  color: var(--text-faint);
-}
+
 .done-row {
   display: flex;
   justify-content: space-between;
@@ -170,10 +170,9 @@
   font-weight: 500;
 }
 .progress-fill.indeterminate {
-  width: 100% !important;
-  background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 50%, var(--accent) 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
+  width: 0% !important;
+  background: transparent;
+  animation: none;
 }
 
 @keyframes shimmer {
@@ -201,11 +200,36 @@
   background: #d97706;
 }
 .speed-txt.merging-txt {
-  color: #b45309;
+  color: #fbbf24;
   font-weight: 600;
+}
+
+:global(:root[data-theme='light']) .speed-txt.merging-txt {
+  color: #b45309;
+}
+
+.speed-txt {
+  color: #38bdf8;
+  font-weight: 600;
+}
+
+:global(:root[data-theme='light']) .speed-txt {
+  color: var(--accent);
+}
+
+.speed-txt.paused-txt {
+  color: var(--text-faint);
 }
 
 .dl-card:hover {
   background-color: var(--bg-surface-hover);
   border-color: var(--badge-blue-border);
+}
+.stats-row > span:first-child {
+  color: #fb923c;
+  font-weight: 600;
+}
+
+:global(:root[data-theme='light']) .stats-row > span:first-child {
+  color: #c2410c;
 }

@@ -23,6 +23,7 @@
   import LogsModal, { type LogEntry } from '$lib/components/LogsModal.svelte';
   import { untrack } from 'svelte';
   import SourceViewerPage from '$lib/components/SourceViewerPage.svelte';
+  import JsonInspectorPage from '$lib/components/JsonInspectorPage.svelte';
  
   import {
     FolderOpen,
@@ -1150,8 +1151,7 @@
                 {t('search.remove_selected')} ({selectedItems.length})
               </button>
             </div>
-
-            <div class="multi-right">
+<div class="multi-right">
               <span class="sel-count">{selectedItems.length} {t('search.selected_count')}</span>
               <button
                 class="queue-sel-btn"
@@ -1164,6 +1164,33 @@
           </div>
         {/if}
 
+      {:else if activeSidebar === 'inspector'}
+        <JsonInspectorPage
+          onDownloadWithFormat={(targetUrl, fmtId, title, thumb) => {
+            queueDownload(
+              {
+                id: crypto.randomUUID(),
+                title: title || targetUrl,
+                webpage_url: targetUrl,
+                thumbnail: thumb || '',
+                uploader: '',
+                duration: 0,
+                source: 'yt-dlp -f',
+                formats: []
+              } as unknown as MediaItem,
+              {
+                format_id: fmtId,
+                label: `ID -f ${fmtId}`,
+                ext: 'mp4',
+                vcodec: '',
+                acodec: '',
+                filesize_mb: 0,
+                has_video: true,
+                has_audio: true
+              } as unknown as VideoFormatOption
+            );
+          }}
+        />
 
       {:else if activeSidebar === 'downloads'}
         <div class="toolbar">
@@ -1274,6 +1301,7 @@
     </main>
   </div>
 
+
   <AboutModal bind:open={showAbout} />
   <ErrorToast bind:visible={showError} />
   <SnifferModal bind:open={showSniffer} onDownloadStream={handleDownloadSniffedStream} />
@@ -1325,7 +1353,7 @@
 {#if globalTip}
   <div
     class="global-dark-tooltip"
-    style="left: {globalTip.x}px; top: {globalTip.y}px; transform: {globalTip.alignRight ? 'translateX(-100%)' : 'translateX(-50%)'};"
+    style="left: {Math.max(12, globalTip.x)}px; top: {globalTip.y}px; transform: {globalTip.alignRight ? 'translateX(-100%)' : globalTip.x < 160 ? 'translateX(0)' : 'translateX(-50%)'};"
   >
     {globalTip.text}
   </div>
