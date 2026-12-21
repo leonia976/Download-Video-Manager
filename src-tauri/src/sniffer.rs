@@ -1,9 +1,13 @@
 use serde::Serialize;
+use std::process::Command;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 
 #[derive(Serialize, Clone)]
 pub struct StreamVariant {
-    pub label: String, // es. "1080p", "720p", "Auto"
+    pub label: String,
     pub url: String,
 }
 
@@ -13,9 +17,93 @@ pub struct SniffedStreamPayload {
     pub stream_type: String,
     pub referer: String,
     pub title: String,
+    pub thumbnail: String,
     pub is_master: bool,
     pub variants: Vec<StreamVariant>,
 }
+
+fn encode_base64(data: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(((data.len() + 2) / 3) * 4);
+    for chunk in data.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[((triple >> 6) & 0x3F) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(triple & 0x3F) as usize] as char } else { '=' });
+    }
+    out
+}
+
+fn resolve_ffmpeg(app: &AppHandle) -> std::path::PathBuf {
+    let bin_name = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let p1 = dir.join("bin").join(bin_name);
+            if p1.exists() { return p1; }
+            let p2 = dir.join(bin_name);
+            if p2.exists() { return p2; }
+        }
+    }
+    if let Ok(local_dir) = app.path().app_local_data_dir() {
+        let p3 = local_dir.join("bin").join(bin_name);
+        if p3.exists() { return p3; }
+    }
+    std::path::PathBuf::from(bin_name)
+}
+
+/// Estrae un fotogramma tramite FFmpeg come fallback se la pagina non ha poster/og:image
+async fn extract_frame_ffmpeg(app: &AppHandle, stream_url: &str, referer: &str) -> Option<String> {
+    let ffmpeg = resolve_ffmpeg(app);
+    let url_owned = stream_url.to_string();
+    let ref_owned = referer.to_string();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = Command::new(&ffmpeg);
+        let mut headers = String::from("User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n");
+        if !ref_owned.is_empty() {
+            headers.push_str(&format!("Referer: {}\r\n", ref_owned));
+        }
+
+        cmd.args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-headers",
+            &headers,
+            "-ss",
+            "00:00:01",
+            "-i",
+            &url_owned,
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=320:-1",
+            "-f",
+            "image2pipe",
+            "-vcodec",
+            "mjpeg",
+            "-",
+        ]);
+
+        #[cfg(windows)]
+        cmd.creation_flags(0x08000000);
+
+        let out = cmd.output().ok()?;
+        if !out.status.success() || out.stdout.is_empty() {
+            return None;
+        }
+
+        Some(format!("data:image/jpeg;base64,{}", encode_base64(&out.stdout)))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 
 /// Scarica il manifest HLS ed estrae le risoluzioni (#EXT-X-STREAM-INF)
 async fn inspect_hls(url: &str, referer: &str) -> Option<(bool, Vec<StreamVariant>)> {
@@ -33,7 +121,7 @@ async fn inspect_hls(url: &str, referer: &str) -> Option<(bool, Vec<StreamVarian
 
     let body = req.send().await.ok()?.text().await.ok()?;
     if !body.contains("#EXTM3U") {
-        return None; // Non è un vero m3u8
+        return None;
     }
 
     let base_url = tauri::Url::parse(url).ok()?;
@@ -57,7 +145,6 @@ async fn inspect_hls(url: &str, referer: &str) -> Option<(bool, Vec<StreamVarian
                 }
             }
 
-            // L'URL della variante è nella riga successiva non vuota e non commentata
             if let Some(next_uri) = lines.iter().skip(i + 1).find(|l| !l.is_empty() && !l.starts_with('#')) {
                 if let Ok(resolved) = base_url.join(next_uri) {
                     variants.push(StreamVariant {
@@ -70,7 +157,6 @@ async fn inspect_hls(url: &str, referer: &str) -> Option<(bool, Vec<StreamVarian
     }
 
     if !variants.is_empty() {
-        // Ordina dalla risoluzione più alta alla più bassa (es. 1080p -> 720p -> 480p)
         variants.sort_by(|a, b| {
             let num_a: u32 = a.label.trim_end_matches('p').parse().unwrap_or(0);
             let num_b: u32 = b.label.trim_end_matches('p').parse().unwrap_or(0);
@@ -80,13 +166,13 @@ async fn inspect_hls(url: &str, referer: &str) -> Option<(bool, Vec<StreamVarian
         return Some((true, variants));
     }
 
-    // Se contiene #EXTINF è una singola sub-playlist già risoluta
     if body.contains("#EXTINF:") {
         return Some((false, vec![]));
     }
 
     None
 }
+
 #[tauri::command]
 pub fn report_sniffed_stream(
     _app: AppHandle,
@@ -96,6 +182,7 @@ pub fn report_sniffed_stream(
     _title: String,
 ) {
 }
+
 #[tauri::command]
 pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window("sniffer-win") {
@@ -114,12 +201,28 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
   const queue = [];
   let origTitle = document.title || 'Stream Web';
 
+  function findThumbnail() {
+    try {
+      const vids = document.querySelectorAll('video');
+      for (const v of vids) {
+        if (v.poster) return new URL(v.poster, window.location.href).href;
+      }
+      const docs = [document];
+      try { if (window.top && window.top.document && window.top.document !== document) docs.push(window.top.document); } catch {}
+      for (const d of docs) {
+        const meta = d.querySelector('meta[property="og:image"], meta[name="og:image"], meta[name="twitter:image"], meta[property="twitter:image"], link[rel="image_src"]');
+        const content = meta && (meta.getAttribute('content') || meta.getAttribute('href'));
+        if (content) return new URL(content, d.location.href).href;
+      }
+    } catch {}
+    return '';
+  }
+
   function classify(u) {
     if (!u || typeof u !== 'string') return null;
     const low = u.toLowerCase();
     if (low.startsWith('blob:') || low.startsWith('data:')) return null;
 
-    // Scarta segmenti, sottotitoli, pubblicità e anteprime
     const ignore = ['.ts', '.m4s', '.vtt', '.srt', '.jpg', '.png', 'analytics', 'doubleclick', 'ads', 'vast', 'preview', 'thumb', 'ping'];
     if (ignore.some(k => low.includes(k))) return null;
 
@@ -144,7 +247,8 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
         if (t && !t.startsWith('DVM_SNIFF:')) pageTitle = t;
       } catch {}
 
-      queue.push(JSON.stringify({ u: absUrl, k: kind, r: window.location.href, t: pageTitle }));
+      const thumb = findThumbnail();
+      queue.push(JSON.stringify({ u: absUrl, k: kind, r: window.location.href, t: pageTitle, img: thumb }));
     } catch {}
   }
 
@@ -219,6 +323,7 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
                     let stream_type = v["k"].as_str().unwrap_or("Stream").to_string();
                     let referer = v["r"].as_str().unwrap_or("").to_string();
                     let title = v["t"].as_str().unwrap_or("Stream Web").to_string();
+                    let page_thumb = v["img"].as_str().unwrap_or("").to_string();
 
                     if url.is_empty() {
                         return;
@@ -227,23 +332,42 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
                     let app_clone = app_title.clone();
                     tauri::async_runtime::spawn(async move {
                         if stream_type == "HLS" {
-                            match inspect_hls(&url, &referer).await {
-                                Some((is_master, variants)) => {
-                                    let _ = app_clone.emit(
-                                        "sniffed-stream",
-                                        SniffedStreamPayload {
-                                            url,
-                                            stream_type: if is_master { "HLS Master".into() } else { "Single HLS".into() },
-                                            referer,
-                                            title,
-                                            is_master,
-                                            variants,
+                            if let Some((is_master, variants)) = inspect_hls(&url, &referer).await {
+                                let probe_url = variants.first().map(|v| v.url.as_str()).unwrap_or(&url);
+                                let thumb = if !page_thumb.is_empty() {
+                                    page_thumb
+                                } else {
+                                    extract_frame_ffmpeg(&app_clone, probe_url, &referer)
+                                        .await
+                                        .unwrap_or_default()
+                                };
+
+                                let _ = app_clone.emit(
+                                    "sniffed-stream",
+                                    SniffedStreamPayload {
+                                        url,
+                                        stream_type: if is_master {
+                                            "HLS Master".into()
+                                        } else {
+                                            "Single HLS".into()
                                         },
-                                    );
-                                }
-                                None => {} // Scarta se non è un m3u8 valido
+                                        referer,
+                                        title,
+                                        thumbnail: thumb,
+                                        is_master,
+                                        variants,
+                                    },
+                                );
                             }
                         } else {
+                            let thumb = if !page_thumb.is_empty() {
+                                page_thumb
+                            } else {
+                                extract_frame_ffmpeg(&app_clone, &url, &referer)
+                                    .await
+                                    .unwrap_or_default()
+                            };
+
                             let _ = app_clone.emit(
                                 "sniffed-stream",
                                 SniffedStreamPayload {
@@ -251,6 +375,7 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
                                     stream_type,
                                     referer,
                                     title,
+                                    thumbnail: thumb,
                                     is_master: false,
                                     variants: vec![],
                                 },
@@ -273,4 +398,5 @@ pub fn stop_web_sniffer(app: AppHandle) -> Result<(), String> {
     }
     Ok(())
 }
+
 

@@ -280,9 +280,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             tools::check_all_tools,
-			save_text_file,
-			read_text_file,
-			list_custom_languages,
+            save_text_file,
+            read_text_file,
+            list_custom_languages,
             import_language_file,
             delete_custom_language,
             export_language_template,
@@ -302,6 +302,7 @@ pub fn run() {
             sniffer::stop_web_sniffer,
             sniffer::report_sniffed_stream,
             tools::update_ytdlp,
+            tools::inspect_raw_json,
             get_logs_info,
             clear_log_file,
             read_log_file,

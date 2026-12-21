@@ -534,3 +534,35 @@ pub fn open_folder_in_explorer(path: String) -> Result<(), String> {
 
     Ok(())
 }
+#[tauri::command]
+pub async fn inspect_raw_json(
+    app: AppHandle,
+    url: String,
+    playlist: bool,
+) -> Result<String, String> {
+    let ytdlp = get_ytdlp_path(&app)?;
+    let flag = if playlist { "-J" } else { "-j" };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = Command::new(&ytdlp);
+        cmd.args([flag, "--no-warnings", &url]);
+        #[cfg(windows)]
+        cmd.creation_flags(0x08000000);
+
+        let out = cmd.output().map_err(|e| format!("Errore avvio yt-dlp: {}", e))?;
+        let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+
+        if !out.status.success() || stdout.is_empty() {
+            return Err(if stderr.is_empty() {
+                "Nessun dato restituito da yt-dlp.".into()
+            } else {
+                stderr
+            });
+        }
+
+        Ok(stdout)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
