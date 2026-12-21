@@ -5,18 +5,6 @@
 
 </p>
 
----
-
-## Download & Releases
-
-Download the latest portable Windows executable (`dvm.exe`) directly from the **Releases** page:
-
-1. Go to **[Releases](https://github.com/leonia976/Download-Video-Manager/releases)** and download `dvm.exe` `Setup.exe` `Setup.msi` (or the latest `.zip` archive).
-2. Place `dvm.exe` in any folder of your choice (no installation required).
-3. Launch `dvm.exe` and open **Settings → Tools** to automatically download/update `yt-dlp`, `FFmpeg`, `aria2c`, and `Deno` on first run.
-
----
-
 **DVM** è un'applicazione desktop moderna, veloce e leggera per Windows costruita con **Tauri v2 (Rust)** e **Svelte 5 (TypeScript)**. Offre un'interfaccia grafica completa e intuitiva per cercare, analizzare, ispezionare e scaricare video, audio, sottotitoli e playlist da YouTube e da centinaia di altre piattaforme tramite **yt-dlp**, **FFmpeg** e **aria2c**.
 
 > 🇬🇧 **[English version below](#-english-version)**
@@ -86,6 +74,11 @@ npm run tauri build
 ```
 
 ---
+## 📥 Download & Installazione (Windows)
+
+1. Vai su **[Releases](https://github.com/leonia976/Download-Video-Manager/releases)** e scarica `dvm.exe` o `Setup.exe *(oppure l'ultimo archivio compresso)*.
+2. Posiziona `dvm.exe` in una cartella a tua scelta *(non è richiesta alcuna installazione)*.
+3. Avvia `dvm.exe` e vai su **Impostazioni → Strumenti** per scaricare e aggiornare automaticamente `yt-dlp`, `FFmpeg`, `aria2c` e `Deno` al primo avvio.
 ---
 
 ## 🇬🇧 English Version
@@ -127,7 +120,8 @@ npm run tauri build
   * **Real-Time Logs & Source Code Viewer:** live console output for troubleshooting and an integrated project source code browser.
 ---
 ## 🇬🇧 English Version
-
+> 🇮🇹 **[Versione italiana](#-versione-italiana)**
+> 
 ### ✨ Key Features
 
 * **Fast Search & Metadata Extraction:**
@@ -197,7 +191,17 @@ npm run tauri dev
 # Build production Windows executable
 npm run tauri build
 ```
+---
 
+## Download & Releases
+
+Download the latest portable Windows executable (`dvm.exe`) directly from the **Releases** page:
+
+1. Go to **[Releases](https://github.com/leonia976/Download-Video-Manager/releases)** and download `dvm.exe` `Setup.exe` (or the latest archive).
+2. Place `dvm.exe` in any folder of your choice (no installation required).
+3. Launch `dvm.exe` and open **Settings → Tools** to automatically download/update `yt-dlp`, `FFmpeg`, `aria2c`, and `Deno` on first run.
+
+---
 ## Disclaimer
 
 This software is intended for personal and educational use only. Users are responsible for complying with the terms of service of any platform and applicable copyright laws in their jurisdiction.
