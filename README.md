@@ -165,7 +165,7 @@ npm run tauri build
 
 This software is intended for personal and educational use only. Users are responsible for complying with the terms of service of any platform and applicable copyright laws in their jurisdiction.
 
-📄 License
+📄 [License](https://github.com/leonia976/Download-Video-Manager/blob/main/LICENSE)
 
 Distributed under the MIT LICENSE for more information.
 
