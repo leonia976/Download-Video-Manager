@@ -81,45 +81,6 @@ npm run tauri build
 3. Avvia `dvm.exe` e vai su **Impostazioni → Strumenti** per scaricare e aggiornare automaticamente `yt-dlp`, `FFmpeg`, `aria2c` e `Deno` al primo avvio.
 ---
 
-## 🇬🇧 English Version
-
-### ✨ Key Features
-
-* **Fast Search & Metadata Extraction:**
-  * Paste a direct link (single video, channel, or playlist) or search by keywords directly on YouTube (configurable result count: 12, 25, 50, 100).
-  * **Multi-line Input & Batch Import (`.txt`):** expand the search bar to paste multiple URLs at once or load a text file containing a list of links.
-  * **Smart Clipboard Detection:** automatically detects copied URLs and offers one-click extraction.
-  * **Built-in Video Preview:** preview videos directly inside the app before downloading.
-
-* **Advanced Format Selection & Clip Trimming:**
-  * Detailed 4-tab drawer for every media card: **Video**, **Audio**, **MP3**, and **Subtitles** (with language filtering and auto-generated subtitle support).
-  * Clear badges for resolution, codecs (`AV1`, `VP9`, `H.264`, `OPUS`, `AAC`), FPS, **HDR**, **Best**, and estimated file size.
-  * **Time Range Trimming:** specify start and end timestamps (`HH:MM:SS`) to download only the exact segment you need.
-  * **Batch Downloads:** select multiple items from search results and queue them all at once.
-
-* **Raw JSON Inspector (`-j` / `-J`) & Custom Format ID (`-f`) Builder:**
-  * Run raw `yt-dlp -j` (single video) or `-J` (full playlist) inspections directly from the sidebar.
-  * **Interactive Stream Table:** click on raw stream **IDs** (e.g., `248` + `251`) to automatically build the `CODE (-f)` string and trigger a direct download with that exact combination.
-  * **Syntax-Highlighted Full JSON View:** inspect the complete formatted JSON payload with one-click copy.
-
-* **Built-in Web Traffic Sniffer:**
-  * Capture streaming media (`HLS / .m3u8`, `DASH / .mpd`, `MP4`, audio streams) from web pages in real time and send them straight to the download queue.
-
-* **Download Queue, Saved Playlists & History:**
-  * **Configurable Concurrency:** adjust the maximum number of simultaneous downloads and control every task (Pause, Resume, Cancel, or double-click any card to toggle pause).
-  * **Saved Playlists & Channels:** bookmark favorite channels or playlists to browse new uploads anytime.
-  * **Full Chronology:** view completed downloads, open output folders, or re-queue single or batch items.
-
-* **Dependency Manager & Portable Mode:**
-  * **One-Click Setup & Updates:** automatically download, verify, and update `yt-dlp` (including *Nightly* builds), `FFmpeg`, and `aria2c` inside the app.
-  * **Portable Mode Support:** run cleanly as a portable app with built-in portable data cleanup.
-
-* **Customization & Built-in Developer Tools:**
-  * **Dual Theme System:** switch seamlessly between **Graphite Dark** and **Pure White & Blue** themes via the Sun/Moon toggle in the custom title bar.
-  * **Extensible Localization (i18n):** built-in multi-language support with `.json` language pack import/export.
-  * **Real-Time Logs & Source Code Viewer:** live console output for troubleshooting and an integrated project source code browser.
----
-
 ## Download & Releases
 
 Download the latest portable Windows executable (`dvm.exe`) directly from the **Releases** page:
