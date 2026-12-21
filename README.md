@@ -81,15 +81,7 @@ npm run tauri build
 3. Avvia `dvm.exe` e vai su **Impostazioni → Strumenti** per scaricare e aggiornare automaticamente `yt-dlp`, `FFmpeg`, `aria2c` e `Deno` al primo avvio.
 ---
 
-## Download & Releases
 
-Download the latest portable Windows executable (`dvm.exe`) directly from the **Releases** page:
-
-1. Go to **[Releases](https://github.com/leonia976/Download-Video-Manager/releases)** and download `dvm.exe` `Setup.exe` (or the latest archive).
-2. Place `dvm.exe` in any folder of your choice (no installation required).
-3. Launch `dvm.exe` and open **Settings → Tools** to automatically download/update `yt-dlp`, `FFmpeg`, `aria2c`, and `Deno` on first run.
-
----
 ## Disclaimer
 
 This software is intended for personal and educational use only. Users are responsible for complying with the terms of service of any platform and applicable copyright laws in their jurisdiction.
