@@ -120,8 +120,7 @@ npm run tauri build
   * **Real-Time Logs & Source Code Viewer:** live console output for troubleshooting and an integrated project source code browser.
 ---
 ## 🇬🇧 English Version
-> 🇮🇹 **[Versione italiana](#-versione-italiana)**
-> 
+
 ### ✨ Key Features
 
 * **Fast Search & Metadata Extraction:**
