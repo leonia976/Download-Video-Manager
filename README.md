@@ -82,7 +82,8 @@ npm run tauri build
 ---
 
 ## 🇬🇧 English version
-> 🇮🇹 **[Italia version above](#-italia-version)**
+> 🇮🇹 **[Italia version above](#-Versione Italiana)**
+
 **DVM** is a modern, fast, and lightweight desktop application for Windows built with **Tauri v2 (Rust)** and **Svelte 5 (TypeScript)**. It offers a comprehensive and intuitive graphical interface to search, analyze, inspect, and download videos, audio, subtitles, and playlists from YouTube and hundreds of other platforms via **yt-dlp**, **FFmpeg**, and **aria2c**.
 ## ✨ Key Features
 
