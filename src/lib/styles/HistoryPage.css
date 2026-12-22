@@ -44,12 +44,16 @@
 .search-box input::placeholder {
   color: var(--text-faint);
 }
+
+/* tasto rosso che cancella la cronologia */
+
+/* tasto rosso pieno con testo bianco in Dark Mode */
 .clear-btn {
   height: 32px;
   padding: 0 12px;
-  border: 1px solid rgba(220, 38, 38, 0.35);
-  background: rgba(239, 68, 68, 0.12);
-  color: #dc2626;
+  border: 1px solid #ef4444;
+  background: #dc2626;
+  color: #ffffff;
   border-radius: 4px;
   font-size: 12px;
   font-weight: 600;
@@ -58,12 +62,28 @@
   gap: 6px;
   cursor: pointer;
   flex-shrink: 0;
-  transition: all 0.12s;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 .clear-btn:hover {
+  background: #ef4444;
+  border-color: #f87171;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.45);
+}
+
+:global(:root[data-theme='light']) .clear-btn {
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  box-shadow: none;
+}
+:global(:root[data-theme='light']) .clear-btn:hover {
   background: rgba(239, 68, 68, 0.2);
   border-color: rgba(220, 38, 38, 0.55);
+  color: #b91c1c;
+  box-shadow: none;
 }
+
 .list {
   flex: 1;
   min-width: 0;
@@ -228,9 +248,14 @@
   transition: all 0.12s;
 }
 .del-btn:hover {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+}
+:global(:root[data-theme='light']) .del-btn:hover {
   background: rgba(239, 68, 68, 0.14);
   color: #dc2626;
 }
+
 .thumb-placeholder {
   width: 100%;
   height: 100%;
@@ -298,4 +323,21 @@
 .cancel-sel-btn:hover {
   border-color: var(--border-strong);
   color: var(--text-primary);
+}
+.clear-search-x {
+  background: none;
+  border: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  transition: color 0.12s, background-color 0.12s;
+}
+.clear-search-x:hover {
+  color: var(--text-primary);
+  background: var(--border-subtle);
 }

@@ -122,7 +122,18 @@
         bind:value={filterText}
         placeholder={t('hist.filter_placeholder')}
       />
+      {#if filterText}
+        <button
+          type="button"
+          class="clear-search-x"
+          onclick={() => (filterText = '')}
+          title={t('search.clear_search')}
+        >
+          <X size={13} />
+        </button>
+      {/if}
     </div>
+
 
     {#if selectedItems.length >= 2}
       <button type="button" class="batch-dl-btn" onclick={addSelectedToDownloads}>

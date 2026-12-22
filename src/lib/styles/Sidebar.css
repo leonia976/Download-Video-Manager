@@ -88,12 +88,47 @@
 }
 
 /* Download attivi: Verde Lime + bagliore lime */
+/* Download attivi: Verde Lime + bagliore lime lampeggiante */
 .nav-badge.active-dl {
   background: #65a30d;
   border: 1px solid #a3e635;
   color: #ffffff;
   box-shadow: 0 0 8px rgba(163, 230, 53, 0.75);
+  animation: pulseBadgeLime 1.3s ease-in-out infinite;
 }
+
+@keyframes pulseBadgeLime {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 6px rgba(163, 230, 53, 0.6);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.14);
+    box-shadow: 0 0 14px rgba(163, 230, 53, 1);
+    filter: brightness(1.18);
+  }
+}
+
+/* Light Mode: mantiene la pulsazione anche su sfondo bianco */
+:global(:root[data-theme='light']) .nav-badge.active-dl {
+  background: #65a30d;
+  border: none;
+  color: #ffffff;
+  animation: pulseBadgeLimeLight 1.3s ease-in-out infinite;
+}
+
+@keyframes pulseBadgeLimeLight {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+  }
+  50% {
+    transform: scale(1.14);
+    box-shadow: 0 0 12px rgba(101, 163, 13, 0.85);
+  }
+}
+
 
 /* Cronologia: Azzurro + bagliore azzurro */
 .nav-badge.hist-dl {

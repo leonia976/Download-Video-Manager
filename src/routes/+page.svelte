@@ -286,19 +286,28 @@
   ]);
 
   function handleDownloadSniffedStream(stream: SniffedStream) {
-    queueDownload(
+    const taskId = `sniff-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    downloads = [
       {
-        id: `sniff-${Date.now()}`,
+        taskId,
         title: stream.title || 'Stream Web',
-        webpage_url: stream.url,
+        url: stream.url,
         thumbnail: stream.thumbnail || '',
-        duration: '',
-        uploader: 'Web Sniffer',
-        formats: [{ format_id: 'best', label: stream.streamType, ext: 'mp4', size_str: '' }]
-      },
-      { format_id: 'best', label: stream.streamType, ext: 'mp4', size_str: '' }
-    );
+        formatId: 'best',
+        formatLabel: stream.streamType,
+        status: 'paused',
+        progress: 0,
+        speed: t('dl.in_queue'),
+        eta: '--:--',
+        sizeStr: '',
+        clipStart: '',
+        clipEnd: ''
+      } as QueuedDownloadTask,
+      ...downloads
+    ];
   }
+
 
 
 
@@ -857,7 +866,10 @@
         ? { ...d, status: 'queued', speed: t('dl.in_queue'), error: undefined }
         : d
     );
+    activeSidebar = 'downloads';
+    downloadSubTab = 'downloading';
   }
+
 
   async function cancelDownload(task: DownloadTask) {
     await invoke('pause_or_cancel_download', { taskId: task.taskId, action: 'cancel' });
@@ -964,6 +976,7 @@
       activeTab={activeSidebar}
       onSelect={handleSidebarSelect}
       {activeDownloadsCount}
+      queuedCount={downloads.filter((d) => d.status === 'queued' || d.status === 'paused').length}
       historyCount={historyEntries.length}
     />
 
@@ -1193,6 +1206,22 @@
             );
           }}
         />
+      {:else if activeSidebar === 'queue'}
+        {@const queuedList = downloads.filter((d) => d.status === 'queued' || d.status === 'paused')}
+        <div class="list-area results-list">
+          {#if queuedList.length === 0}
+            <div class="center-msg muted">{t('dl.empty.active')}</div>
+          {:else}
+            {#each queuedList as task (task.taskId)}
+              <DownloadCard
+                {task}
+                onPause={pauseDownload}
+                onResume={resumeDownload}
+                onCancel={cancelDownload}
+              />
+            {/each}
+          {/if}
+        </div>
 
       {:else if activeSidebar === 'downloads'}
         <div class="toolbar">
@@ -1207,12 +1236,12 @@
               title={t('dl.folder_change')}
               style="cursor: pointer;"
             />
-            <button class="folder-btn" onclick={pickDownloadFolder} title={t('dl.folder_choose')}>
-              <FolderSearch size={15} color="#4b5563" />
-            </button>
-            <button class="folder-btn" onclick={openDownloadFolder} title={t('dl.folder_open')}>
-              <FolderOpen size={15} color="#00aeec" />
-            </button>
+<button class="folder-btn" onclick={pickDownloadFolder} title={t('dl.folder_choose')}>
+  <FolderSearch size={15} />
+</button>
+<button class="folder-btn" onclick={openDownloadFolder} title={t('dl.folder_open')}>
+  <FolderOpen size={15} />
+</button>
           </div>
 
           {#if activeDownloads.length > 0}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    Search, ListVideo, Code2, Clock, Download, FileJson,
+    Search, ListVideo, Code2, Clock, Download, FileJson, ListOrdered,
     Wrench, Settings, Radar, Info, FolderOpen, HelpCircle, Terminal, RotateCcw
   } from '@lucide/svelte';
   import { t } from '$lib/i18n.svelte';
@@ -9,11 +9,13 @@
     activeTab = 'search',
     onSelect,
     activeDownloadsCount = 0,
+    queuedCount = 0,
     historyCount = 0
   }: {
     activeTab?: string;
     onSelect?: (id: string) => void;
     activeDownloadsCount?: number;
+    queuedCount?: number;
     historyCount?: number;
   } = $props();
 
@@ -23,11 +25,11 @@
     { id: 'sniffer', icon: Radar, label: t('nav.sniffer') },
     { id: 'inspector', icon: FileJson, label: t('nav.inspector') },
     { id: 'history', icon: Clock, label: t('nav.history') },
+    { id: 'queue', icon: ListOrdered, label: t('nav.queue') || 'Queue' },
     { id: 'downloads', icon: Download, label: t('nav.downloads') },
     { id: 'source', icon: Code2, label: t('nav.source') },
     { id: 'logs', icon: Terminal, label: t('nav.logs') }
   ]);
-
 
   let bottomItems = $derived([
     { id: 'folder', icon: FolderOpen, label: t('nav.folder') },
@@ -57,6 +59,8 @@
 
         {#if item.id === 'downloads' && activeDownloadsCount > 0}
           <span class="nav-badge active-dl">{activeDownloadsCount}</span>
+        {:else if item.id === 'queue' && queuedCount > 0}
+          <span class="nav-badge hist-dl">{queuedCount}</span>
         {:else if item.id === 'history' && historyCount > 0}
           <span class="nav-badge hist-dl">{historyCount}</span>
         {/if}
@@ -67,7 +71,6 @@
   </div>
 
   <div class="group">
-
     {#each bottomItems as item (item.id)}
       {@const Icon = item.icon}
       <button

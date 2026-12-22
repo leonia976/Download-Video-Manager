@@ -199,22 +199,36 @@
     outline: none;
     background: var(--bg-input);
   }
-  .folder-btn {
-    border: none;
-    background: var(--bg-surface);
-    color: var(--text-muted);
-    padding: 0 10px;
-    height: 100%;
-    cursor: pointer;
-    border-left: 1px solid var(--border-main);
-    display: flex;
-    align-items: center;
-    transition: all 0.12s;
-  }
-  .folder-btn:hover {
-    background: var(--border-main);
-    color: var(--text-primary);
-  }
+.folder-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0 10px;
+  height: 100%;
+  cursor: pointer;
+  border-left: 1px solid var(--border-main);
+  display: flex;
+  align-items: center;
+  transition: color 0.14s ease, filter 0.14s ease;
+}
+
+.folder-btn:hover {
+  background: transparent;
+  color: #38bdf8;
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.55));
+}
+
+:global(:root[data-theme='light']) .folder-btn {
+  background: transparent;
+  color: #626868;
+}
+
+:global(:root[data-theme='light']) .folder-btn:hover {
+  background: transparent;
+  color: #000000;
+  filter: none;
+}
+
 
   .bulk-actions {
     display: flex;
@@ -687,6 +701,11 @@
     z-index: 99999;
     pointer-events: none;
   }
-
+.hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin: 6px 0 4px 0;
+}
 
 
