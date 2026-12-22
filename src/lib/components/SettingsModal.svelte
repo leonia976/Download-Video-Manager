@@ -14,7 +14,7 @@
   let extraArgs = $state('');
   let cookiesSource = $state('none');
   let cookiesFile = $state('');
-    let ytdlpNightly = $state(false);
+  let ytdlpNightly = $state(false);
   let isSwitchingChannel = $state(false);
   invoke<boolean>('is_portable_mode')
     .then((res) => (isPortable = res))

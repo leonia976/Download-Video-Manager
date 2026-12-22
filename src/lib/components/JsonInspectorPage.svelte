@@ -50,6 +50,24 @@
     return [];
   });
 
+  let selectionStatus = $derived.by(() => {
+    if (!selectedIds.length || !formatsList.length) return null;
+    let hasV = false;
+    let hasA = false;
+
+    for (const id of selectedIds) {
+      const fmt = formatsList.find((item: any) => String(item.format_id) === id);
+      if (!fmt) continue;
+      if (fmt.vcodec && fmt.vcodec !== 'none') hasV = true;
+      if (fmt.acodec && fmt.acodec !== 'none') hasA = true;
+    }
+
+    if (hasV && hasA) return 'complete';
+    if (hasV && !hasA) return 'video-only';
+    if (!hasV && hasA) return 'audio-only';
+    return null;
+  });
+
   function formatBytes(bytes?: number | null): string {
     if (!bytes || bytes <= 0) return '-';
     const mb = bytes / (1024 * 1024);
@@ -57,18 +75,43 @@
     return `${mb.toFixed(2)} MB`;
   }
 
-  function toggleFormatId(id: string) {
+  function toggleFormatId(fmt: any) {
+    const id = String(fmt.format_id);
     const parts = formatCode
       .split('+')
       .map((s) => s.trim())
       .filter(Boolean);
-    const idx = parts.indexOf(id);
-    if (idx >= 0) {
-      parts.splice(idx, 1);
-    } else {
-      parts.push(id);
+
+    if (parts.includes(id)) {
+      formatCode = parts.filter((p) => p !== id).join('+');
+      return;
     }
-    formatCode = parts.join('+');
+
+    const hasVideo = fmt.vcodec && fmt.vcodec !== 'none';
+    const hasAudio = fmt.acodec && fmt.acodec !== 'none';
+
+    if (hasVideo && hasAudio) {
+      formatCode = id;
+      return;
+    }
+
+    let videoId = '';
+    let audioId = '';
+
+    for (const existingId of parts) {
+      const existingFmt = formatsList.find((item: any) => String(item.format_id) === existingId);
+      if (!existingFmt) continue;
+      const exV = existingFmt.vcodec && existingFmt.vcodec !== 'none';
+      const exA = existingFmt.acodec && existingFmt.acodec !== 'none';
+
+      if (exV && !exA) videoId = existingId;
+      if (exA && !exV) audioId = existingId;
+    }
+
+    if (hasVideo) videoId = id;
+    if (hasAudio) audioId = id;
+
+    formatCode = [videoId, audioId].filter(Boolean).join('+');
   }
 
   async function pasteFromClipboard() {
@@ -86,7 +129,6 @@
       }
     } catch {}
   }
-
   async function runInspect() {
     const cleanUrl = url.trim();
     if (!cleanUrl || loading) return;
@@ -205,6 +247,20 @@
         bind:value={formatCode}
         placeholder={t('insp.code_ph')}
       />
+
+      {#if selectionStatus === 'video-only'}
+        <span class="code-status-pill warn" title="Nessuna traccia audio selezionata: il video sarà muto">
+          Solo Video (Muto)
+        </span>
+      {:else if selectionStatus === 'audio-only'}
+        <span class="code-status-pill info">
+          Solo Audio
+        </span>
+      {:else if selectionStatus === 'complete'}
+        <span class="code-status-pill ok">
+          Video + Audio
+        </span>
+      {/if}
       {#if formatCode.trim()}
         <button class="insp-btn" onclick={() => (formatCode = '')} title={t('insp.code_clear_tip')}>
           <Trash2 size={13} />
@@ -290,7 +346,7 @@
                     <button
                       class="id-pill-btn"
                       class:active={selectedIds.includes(String(f.format_id))}
-                      onclick={() => toggleFormatId(String(f.format_id))}
+                      onclick={() => toggleFormatId(f)}
                     >
                       {f.format_id}
                     </button>

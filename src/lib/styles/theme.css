@@ -5,7 +5,6 @@
 :root,
 :root[data-theme='dark'] {
   color-scheme: dark;
-
   /* Sfondi estratti dall'immagine (Grafite Opaco + Nero Profondo + Divisore Chiaro) */
   --bg-sidebar: #181818;
   --bg-app: #181818;
@@ -111,6 +110,7 @@ body {
   background-color: var(--bg-app);
   color: var(--text-primary);
   transition: background-color 0.18s ease, color 0.18s ease;
+  
 }
 
 :root[data-theme='light'] input[type="checkbox"],

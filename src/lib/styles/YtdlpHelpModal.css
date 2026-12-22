@@ -143,7 +143,6 @@
     background: var(--bg-sidebar);
     user-select: text;
     -webkit-user-select: text;
-    cursor: text;
     color-scheme: inherit;
   }
   .console mark {

@@ -21,6 +21,7 @@ html, body {
   overflow: hidden;
   background-color: var(--bg-app);
   color: var(--text-primary);
+  
 }
 
 /* Scrollbar personalizzate più larghe e comode da afferrare */

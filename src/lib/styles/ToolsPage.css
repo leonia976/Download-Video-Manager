@@ -202,24 +202,42 @@
   cursor: pointer;
 }
 .aria-toggle input {
-  accent-color: var(--badge-blue-fg);
+  accent-color: #3388AE;
   color-scheme: inherit;
   cursor: pointer;
 }
+/* i bottoni dove c'è pronto spuntato */
 .state-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   font-size: 11.5px;
   font-weight: 600;
-  padding: 3px 9px;
+  line-height: 1;
+  padding: 4px 9px;
   border-radius: 99px;
+  white-space: nowrap;
+  user-select: none;
+  cursor: default;
 }
+
 .state-pill.ready {
   background: var(--badge-green-bg);
   border: 1px solid var(--badge-green-border);
-  color: var(--badge-green-fg);
+  color: #00FF00;
+  box-shadow: 0 0 8px rgba(0, 255, 0, 0.35), inset 0 0 4px rgba(0, 255, 0, 0.15);
+  text-shadow: 0 0 6px rgba(0, 255, 0, 0.5);
 }
+
+:global(:root[data-theme='light']) .state-pill.ready {
+  background: rgba(22, 163, 74, 0.08); /* Leggerissimo riempimento verde per far risaltare il bagliore su sfondo bianco */
+  border-color: rgba(0, 100, 0, 0.45);
+  color: #006400;
+  box-shadow: 0 0 8px rgba(22, 163, 74, 0.35);
+  text-shadow: none;
+}
+
+
 .state-pill.missing {
   background: rgba(239, 68, 68, 0.14);
   border: 1px solid rgba(248, 113, 113, 0.35);
