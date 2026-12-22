@@ -1,9 +1,10 @@
 # DVM — Desktop Video & Media Downloader
 
-### 🟢 repo update v1.8.0 ###
-
 <p align="center">
-  <img width="1188" height="850" alt="dvm_Gljv4ZeDO8" src="https://github.com/user-attachments/assets/4c5ced42-c4a5-404c-964b-3aa88676a10c" />
+  <img width="1313" height="875" alt="dvm_n5fnfmXVkw" src="https://github.com/user-attachments/assets/37881a39-bef0-49eb-a185-304883f9df6f" />
+
+  <img width="1188" height="850" alt="dvm_Gljv4ZeDO8" src="https://github.com/user-attachments/assets/4c5ced42-c4a5-404c-964b-3aa88676a10c" 
+/>
 </p>
 
 **DVM** è un'applicazione desktop moderna, veloce e leggera per Windows costruita con **Tauri v2 (Rust)** e **Svelte 5 (TypeScript)**. Offre un'interfaccia grafica completa e intuitiva per cercare, analizzare, ispezionare e scaricare video, audio, sottotitoli e playlist da YouTube e da centinaia di altre piattaforme tramite **yt-dlp**, **FFmpeg** e **aria2c**.
