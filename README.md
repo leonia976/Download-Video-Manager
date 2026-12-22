@@ -1,5 +1,7 @@
 # DVM — Desktop Video & Media Downloader
 
+### 🟢 repo update v1.8.0 ###
+
 <p align="center">
   <img width="1188" height="850" alt="dvm_Gljv4ZeDO8" src="https://github.com/user-attachments/assets/4c5ced42-c4a5-404c-964b-3aa88676a10c" />
 </p>
