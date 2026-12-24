@@ -416,16 +416,19 @@ pub async fn extract_media_info(
         let ytdlp = get_ytdlp_path(&app)?;
         let bin_dir = ytdlp.parent().map(|p| p.to_path_buf()).unwrap_or_default();
         let target_query = if is_keyword_search {
-            let safe_prefix = match engine.as_str() {
-                "ytsearch25" => "ytsearch25",
-                "ytsearch50" => "ytsearch50",
-                "ytsearch100" => "ytsearch100",
-                _ => "ytsearch12",
-            };
-            format!("{}:{}", safe_prefix, url)
+            let count: usize = engine
+                .chars()
+                .filter(|c| c.is_ascii_digit())
+                .collect::<String>()
+                .parse()
+                .unwrap_or(12)
+                .clamp(1, 200);
+
+            format!("ytsearch{}:{}", count, url)
         } else {
             url.clone()
         };
+
 
         let c_src_pl = cookies_source.clone();
         let c_file_pl = cookies_file.clone();
