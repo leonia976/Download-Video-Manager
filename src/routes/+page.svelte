@@ -536,10 +536,10 @@
       extractError = '';
       try {
         for (const link of mediaLinks) {
-          const items = await invoke<MediaItem[]>('extract_media_info', {
-            query: link,
-            searchEngine
-          });
+const items = await invoke<MediaItem[]>('extract_media_info', {
+  query: link,
+  engine: searchEngine
+});
           const newItems = items.filter(
             (newIt) => !searchResults.some((existing) => existing.id === newIt.id)
           );
@@ -629,10 +629,10 @@
     extractError = '';
 
     try {
-      const items = await invoke<MediaItem[]>('extract_media_info', {
-        query: searchQuery,
-        searchEngine
-      });
+const items = await invoke<MediaItem[]>('extract_media_info', {
+  query: searchQuery,
+  engine: searchEngine
+});
       const uniqueItems = items.filter(
         (it, idx, arr) => arr.findIndex((x) => x.id === it.id) === idx
       );
