@@ -55,7 +55,6 @@ fn resolve_ffmpeg(app: &AppHandle) -> std::path::PathBuf {
     std::path::PathBuf::from(bin_name)
 }
 
-/// Estrae un fotogramma tramite FFmpeg come fallback se la pagina non ha poster/og:image
 async fn extract_frame_ffmpeg(app: &AppHandle, stream_url: &str, referer: &str) -> Option<String> {
     let ffmpeg = resolve_ffmpeg(app);
     let url_owned = stream_url.to_string();
@@ -104,8 +103,6 @@ async fn extract_frame_ffmpeg(app: &AppHandle, stream_url: &str, referer: &str) 
     .flatten()
 }
 
-
-/// Scarica il manifest HLS ed estrae le risoluzioni (#EXT-X-STREAM-INF)
 async fn inspect_hls(url: &str, referer: &str) -> Option<(bool, Vec<StreamVariant>)> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(6))
@@ -155,7 +152,6 @@ async fn inspect_hls(url: &str, referer: &str) -> Option<(bool, Vec<StreamVarian
             }
         }
     }
-
     if !variants.is_empty() {
         variants.sort_by(|a, b| {
             let num_a: u32 = a.label.trim_end_matches('p').parse().unwrap_or(0);
@@ -192,11 +188,12 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
     let parsed = tauri::Url::parse(&target_url)
         .map_err(|_| "Invalid URL. Please enter a complete address. (ex. https://...)".to_string())?;
 
+    crate::push_log(&app, "INFO", "sniffer", &format!("Web sniffer started on: {}", parsed), true);
+
     let init_script = r#"
 (function() {
   if (window.__dvmSnifferInstalled) return;
   window.__dvmSnifferInstalled = true;
-
   const seen = new Set();
   const queue = [];
   let origTitle = document.title || 'Stream Web';
@@ -222,10 +219,8 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
     if (!u || typeof u !== 'string') return null;
     const low = u.toLowerCase();
     if (low.startsWith('blob:') || low.startsWith('data:')) return null;
-
     const ignore = ['.ts', '.m4s', '.vtt', '.srt', '.jpg', '.png', 'analytics', 'doubleclick', 'ads', 'vast', 'preview', 'thumb', 'ping'];
     if (ignore.some(k => low.includes(k))) return null;
-
     if (low.includes('.m3u8')) return 'HLS';
     if (low.includes('.mpd')) return 'DASH';
     if (low.includes('.mp4') && !low.includes('.mp4.js')) return 'MP4';
@@ -240,13 +235,11 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
       const kind = classify(absUrl);
       if (!kind) return;
       seen.add(absUrl);
-
       let pageTitle = origTitle;
       try {
         const t = (window.top && window.top.document.title) || document.title;
         if (t && !t.startsWith('DVM_SNIFF:')) pageTitle = t;
       } catch {}
-
       const thumb = findThumbnail();
       queue.push(JSON.stringify({ u: absUrl, k: kind, r: window.location.href, t: pageTitle, img: thumb }));
     } catch {}
@@ -256,14 +249,9 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
     if (queue.length > 0) {
       const next = queue.shift();
       try {
-        if (window.top && window.top.document) {
-          window.top.document.title = 'DVM_SNIFF:' + next;
-        } else {
-          document.title = 'DVM_SNIFF:' + next;
-        }
-      } catch {
-        document.title = 'DVM_SNIFF:' + next;
-      }
+        if (window.top && window.top.document) window.top.document.title = 'DVM_SNIFF:' + next;
+        else document.title = 'DVM_SNIFF:' + next;
+      } catch { document.title = 'DVM_SNIFF:' + next; }
     }
   }, 180);
 
@@ -285,9 +273,7 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
 
   try {
     const obs = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        if (entry && entry.name) enqueue(entry.name);
-      }
+      for (const entry of list.getEntries()) { if (entry && entry.name) enqueue(entry.name); }
     });
     obs.observe({ entryTypes: ['resource'] });
   } catch {}
@@ -301,11 +287,8 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
         if (v.currentSrc) enqueue(v.currentSrc);
       } catch {}
     });
-    document.querySelectorAll('source').forEach(s => {
-      if (s.src) enqueue(s.src);
-    });
+    document.querySelectorAll('source').forEach(s => { if (s.src) enqueue(s.src); });
   }
-
   setInterval(scan, 1000);
 })();
 "#;
@@ -324,69 +307,32 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
                     let referer = v["r"].as_str().unwrap_or("").to_string();
                     let title = v["t"].as_str().unwrap_or("Stream Web").to_string();
                     let page_thumb = v["img"].as_str().unwrap_or("").to_string();
-
-                    if url.is_empty() {
-                        return;
-                    }
+                    if url.is_empty() { return; }
 
                     let app_clone = app_title.clone();
                     tauri::async_runtime::spawn(async move {
                         if stream_type == "HLS" {
                             if let Some((is_master, variants)) = inspect_hls(&url, &referer).await {
                                 let probe_url = variants.first().map(|v| v.url.as_str()).unwrap_or(&url);
-                                let thumb = if !page_thumb.is_empty() {
-                                    page_thumb
-                                } else {
-                                    extract_frame_ffmpeg(&app_clone, probe_url, &referer)
-                                        .await
-                                        .unwrap_or_default()
-                                };
-
-                                let _ = app_clone.emit(
-                                    "sniffed-stream",
-                                    SniffedStreamPayload {
-                                        url,
-                                        stream_type: if is_master {
-                                            "HLS Master".into()
-                                        } else {
-                                            "Single HLS".into()
-                                        },
-                                        referer,
-                                        title,
-                                        thumbnail: thumb,
-                                        is_master,
-                                        variants,
-                                    },
-                                );
+                                let thumb = if !page_thumb.is_empty() { page_thumb } else { extract_frame_ffmpeg(&app_clone, probe_url, &referer).await.unwrap_or_default() };
+                                let final_type = if is_master { "HLS Master" } else { "Single HLS" };
+                                crate::push_log(&app_clone, "INFO", "sniffer", &format!("Captured {} ({} variants): {}", final_type, variants.len(), url), true);
+                                let _ = app_clone.emit("sniffed-stream", SniffedStreamPayload { url, stream_type: final_type.into(), referer, title, thumbnail: thumb, is_master, variants });
                             }
                         } else {
-                            let thumb = if !page_thumb.is_empty() {
-                                page_thumb
-                            } else {
-                                extract_frame_ffmpeg(&app_clone, &url, &referer)
-                                    .await
-                                    .unwrap_or_default()
-                            };
-
-                            let _ = app_clone.emit(
-                                "sniffed-stream",
-                                SniffedStreamPayload {
-                                    url,
-                                    stream_type,
-                                    referer,
-                                    title,
-                                    thumbnail: thumb,
-                                    is_master: false,
-                                    variants: vec![],
-                                },
-                            );
+                            let thumb = if !page_thumb.is_empty() { page_thumb } else { extract_frame_ffmpeg(&app_clone, &url, &referer).await.unwrap_or_default() };
+                            crate::push_log(&app_clone, "INFO", "sniffer", &format!("Captured {}: {}", stream_type, url), true);
+                            let _ = app_clone.emit("sniffed-stream", SniffedStreamPayload { url, stream_type, referer, title, thumbnail: thumb, is_master: false, variants: vec![] });
                         }
                     });
                 }
             }
         })
         .build()
-        .map_err(|e| format!("Sniffer startup error: {}", e))?;
+        .map_err(|e| {
+            crate::push_log(&app, "ERROR", "sniffer", &format!("Sniffer startup error: {}", e), true);
+            format!("Sniffer startup error: {}", e)
+        })?;
 
     Ok(())
 }
@@ -395,8 +341,7 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
 pub fn stop_web_sniffer(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("sniffer-win") {
         let _ = win.close();
+        crate::push_log(&app, "INFO", "sniffer", "Web sniffer stopped", true);
     }
     Ok(())
 }
-
-

@@ -707,5 +707,67 @@
   color: var(--text-muted);
   margin: 6px 0 4px 0;
 }
+.field-box {
+  position: relative;
+}
+
+.search-history-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: -26px;
+  right: -12px;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  z-index: 999;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+
+.search-hist-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.search-hist-item:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.search-hist-txt {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-hist-del {
+  background: none;
+  border: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 4px;
+}
+
+.search-hist-del:hover {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.14);
+}
 
 

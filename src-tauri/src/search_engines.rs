@@ -13,8 +13,16 @@ const TRACKERS: &[&str] = &[
     concat!("udp://open.", "demonii", ".com:1337/announce"),
 ];
 
-// Icona SVG integrata per risultati P2P senza copertina (evita "No preview")
-const P2P_BADGE_SVG: &str = "data:image/svg+xml;utf8,<svg xmlns='http://w3.org' width='320' height='180' viewBox='0 0 320 180'><rect width='320' height='180' fill='%23161b22'/><circle cx='160' cy='76' r='28' fill='%2300aeec' fill-opacity='0.18'/><text x='160' y='83' font-family='sans-serif' font-size='20' font-weight='bold' fill='%2300aeec' text-anchor='middle'>P2P</text><text x='160' y='132' font-family='sans-serif' font-size='13' fill='%238b949e' text-anchor='middle'>MAGNET TORRENT</text></svg>";
+const P2P_BADGE_SVG: &str = concat!(
+    "data:image/svg+xml;utf8,<svg xmlns='http://",
+    "www.w3.org",
+    "/2000/svg' width='320' height='180' viewBox='0 0 320 180'>",
+    "<rect width='320' height='180' fill='%23161b22'/>",
+    "<circle cx='160' cy='76' r='28' fill='%2300aeec' fill-opacity='0.18'/>",
+    "<text x='160' y='83' font-family='sans-serif' font-size='20' font-weight='bold' fill='%2300aeec' text-anchor='middle'>P2P</text>",
+    "<text x='160' y='132' font-family='sans-serif' font-size='13' fill='%238b949e' text-anchor='middle'>MAGNET TORRENT</text>",
+    "</svg>"
+);
 
 fn build_magnet(info_hash: &str, name: &str) -> String {
     let encoded_name = urlencoding_simple(name);
@@ -60,20 +68,22 @@ fn build_http_client() -> Result<reqwest::Client, String> {
 
 pub async fn search_internet_archive(query: &str, limit: usize) -> Result<Vec<MediaItem>, String> {
     let client = build_http_client()?;
-    let encoded_q = urlencoding_simple(query);
-    let rows = limit.clamp(1, 50);
-    let url = format!(
-        concat!(
-            "https://archive.org",
-            "/advancedsearch.php?q={}",
-            "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=mediatype&fl[]=item_size",
-            "&rows={}&page=1&output=json"
-        ),
-        encoded_q, rows
-    );
+    let rows = limit.clamp(1, 50).to_string();
+    let base_url = concat!("https://", "archive.org", "/advancedsearch.php");
 
     let resp = client
-        .get(&url)
+        .get(base_url)
+        .query(&[
+            ("q", query),
+            ("fl[]", "identifier"),
+            ("fl[]", "title"),
+            ("fl[]", "creator"),
+            ("fl[]", "mediatype"),
+            ("fl[]", "item_size"),
+            ("rows", rows.as_str()),
+            ("page", "1"),
+            ("output", "json"),
+        ])
         .send()
         .await
         .map_err(|e| format!("Archive.org request failed: {}", e))?;
@@ -109,15 +119,15 @@ pub async fn search_internet_archive(query: &str, limit: usize) -> Result<Vec<Me
         };
 
         let torrent_url = format!(
-            concat!("https://archive.org", "/download/{}/{}_archive.torrent"),
+            concat!("https://", "archive.org", "/download/{}/{}_archive.torrent"),
             identifier, identifier
         );
         let page_url = format!(
-            concat!("https://archive.org", "/details/{}"),
+            concat!("https://", "archive.org", "/details/{}"),
             identifier
         );
         let thumb_url = format!(
-            concat!("https://archive.org", "/services/img/{}"),
+            concat!("https://", "archive.org", "/services/img/{}"),
             identifier
         );
         let formats = vec![
@@ -170,14 +180,10 @@ pub async fn search_internet_archive(query: &str, limit: usize) -> Result<Vec<Me
 }
 
 async fn search_apibay(client: &reqwest::Client, query: &str) -> Vec<MediaItem> {
-    let encoded = urlencoding_simple(query);
-    let url = format!(
-        concat!("https://apibay.org", "/q.php?q={}"),
-        encoded
-    );
+    let base_url = concat!("https://", "apibay.org", "/q.php");
     let mut items = Vec::new();
 
-    let Ok(resp) = client.get(&url).send().await else {
+    let Ok(resp) = client.get(base_url).query(&[("q", query)]).send().await else {
         return items;
     };
     let Ok(json) = resp.json::<Value>().await else {
@@ -187,7 +193,7 @@ async fn search_apibay(client: &reqwest::Client, query: &str) -> Vec<MediaItem> 
         return items;
     };
 
-    for entry in arr.iter().take(20) {
+    for entry in arr.iter().take(40) {
         let id = entry["id"].as_str().unwrap_or("0");
         let name = entry["name"].as_str().unwrap_or("").trim();
         let info_hash = entry["info_hash"].as_str().unwrap_or("").trim();
@@ -196,18 +202,9 @@ async fn search_apibay(client: &reqwest::Client, query: &str) -> Vec<MediaItem> 
             continue;
         }
 
-        let seeders: u64 = entry["seeders"]
-            .as_str()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0);
-        let leechers: u64 = entry["leechers"]
-            .as_str()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0);
-        let size_bytes: u64 = entry["size"]
-            .as_str()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0);
+        let seeders: u64 = entry["seeders"].as_str().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let leechers: u64 = entry["leechers"].as_str().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let size_bytes: u64 = entry["size"].as_str().and_then(|s| s.parse().ok()).unwrap_or(0);
 
         let (size_str, size_mb) = format_bytes_label(size_bytes);
         let magnet = build_magnet(info_hash, name);
@@ -244,15 +241,17 @@ async fn search_apibay(client: &reqwest::Client, query: &str) -> Vec<MediaItem> 
     }
     items
 }
+
 async fn search_yts(client: &reqwest::Client, query: &str) -> Vec<MediaItem> {
-    let encoded = urlencoding_simple(query);
-    let url = format!(
-        concat!("https://yts.mx", "/api/v2/list_movies.json?query_term={}&limit=15"),
-        encoded
-    );
+    let base_url = concat!("https://", "yts.mx", "/api/v2/list_movies.json");
     let mut items = Vec::new();
 
-    let Ok(resp) = client.get(&url).send().await else {
+    let Ok(resp) = client
+        .get(base_url)
+        .query(&[("query_term", query), ("limit", "25")])
+        .send()
+        .await
+    else {
         return items;
     };
     let Ok(json) = resp.json::<Value>().await else {
@@ -268,16 +267,12 @@ async fn search_yts(client: &reqwest::Client, query: &str) -> Vec<MediaItem> {
             .or_else(|| m["title"].as_str())
             .unwrap_or("Movie")
             .to_string();
-        let cover = m["medium_cover_image"]
-            .as_str()
-            .unwrap_or("")
-            .to_string();
+        let cover = m["medium_cover_image"].as_str().unwrap_or("").to_string();
         let summary = m["summary"].as_str().map(|s| s.chars().take(1000).collect());
 
         let Some(torrents) = m["torrents"].as_array() else {
             continue;
         };
-
         let mut formats = Vec::new();
         let mut first_magnet = String::new();
 
@@ -351,6 +346,7 @@ pub async fn search_torrents(query: &str) -> Result<Vec<MediaItem>, String> {
         Ok(combined)
     }
 }
+
 pub async fn search_github_releases(query: &str) -> Result<Vec<MediaItem>, String> {
     let client = build_http_client()?;
     let search_url = concat!("https://", "api.", "github.com", "/search/repositories");
@@ -393,7 +389,6 @@ pub async fn search_github_releases(query: &str) -> Result<Vec<MediaItem>, Strin
                 .unwrap_or("")
                 .to_string();
 
-            // Usa /releases?per_page=1 per trovare sia le release stabili sia le pre-release
             let rel_url = format!(
                 concat!("https://", "api.", "github.com", "/repos/{}/releases"),
                 full_name
@@ -415,7 +410,6 @@ pub async fn search_github_releases(query: &str) -> Result<Vec<MediaItem>, Strin
             let rel_json = rel_list.as_array()?.first()?;
             let tag = rel_json["tag_name"].as_str().unwrap_or("latest");
             let assets = rel_json["assets"].as_array()?;
-
             let mut ranked_assets: Vec<(u8, VideoFormatOption)> = Vec::new();
 
             for asset in assets {
@@ -514,18 +508,13 @@ pub async fn search_github_releases(query: &str) -> Result<Vec<MediaItem>, Strin
     }
 }
 
-
-
 pub async fn search_podcasts_mp3(query: &str) -> Result<Vec<MediaItem>, String> {
     let client = build_http_client()?;
-    let encoded_q = urlencoding_simple(query);
-    let url = format!(
-        concat!("https://", "itunes.", "apple.com", "/search?term={}&entity=podcastEpisode&limit=60"),
-        encoded_q
-    );
+    let base_url = concat!("https://", "itunes.", "apple.com", "/search");
 
     let resp = client
-        .get(&url)
+        .get(base_url)
+        .query(&[("term", query), ("entity", "podcastEpisode"), ("limit", "40")])
         .send()
         .await
         .map_err(|e| format!("Podcast search failed: {}", e))?;
@@ -598,4 +587,3 @@ pub async fn search_podcasts_mp3(query: &str) -> Result<Vec<MediaItem>, String> 
         Ok(results)
     }
 }
-

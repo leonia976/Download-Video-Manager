@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onMount } from 'svelte';
+  import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import {
@@ -11,6 +11,7 @@ import { onMount } from 'svelte';
     Search,
     X
   } from '@lucide/svelte';
+  import { t } from '$lib/i18n.svelte';
 
   export interface CookieSet {
     id: string;
@@ -74,7 +75,6 @@ import { onMount } from 'svelte';
       const isHttpOnly = trimmed.startsWith('#HttpOnly_');
       const normalized = isHttpOnly ? trimmed.slice('#HttpOnly_'.length) : trimmed;
 
-      // Supporta sia tabulazioni (\t) sia spazi multipli, ricostruendo sempre 7 campi separati da \t per yt-dlp
       const parts = normalized.includes('\t')
         ? normalized.split('\t')
         : normalized.split(/\s+/);
@@ -93,7 +93,6 @@ import { onMount } from 'svelte';
   onMount(() => {
     syncToDiskAndSettings();
   });
-
 
   let editingSet = $derived(cookieSets.find((s) => s.id === editingSetId) || null);
   let editorCookieCount = $derived(parseNetscapeLines(editorText).length);
@@ -128,16 +127,15 @@ import { onMount } from 'svelte';
   });
 
   function formatExpiry(ts: number): string {
-    if (!ts || ts <= 0) return 'Sessione';
+    if (!ts || ts <= 0) return t('cookies.session');
     const d = new Date(ts * 1000);
     if (isNaN(d.getTime())) return '-';
     return d.toISOString().slice(0, 10);
   }
 
   function nowTime(): string {
-    return new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
-
   async function syncToDiskAndSettings() {
     try {
       localStorage.setItem(SETS_KEY, JSON.stringify(cookieSets));
@@ -183,13 +181,12 @@ import { onMount } from 'svelte';
     }
   }
 
-
   async function importCookieFile() {
     try {
       const selected = await openDialog({
         multiple: false,
         filters: [{ name: 'Netscape Cookies', extensions: ['txt'] }],
-        title: 'Importa file cookies.txt'
+        title: t('cookies.import_dialog_title')
       });
       if (typeof selected === 'string' && selected) {
         const content = await invoke<string>('read_text_file', { sourcePath: selected });
@@ -197,7 +194,7 @@ import { onMount } from 'svelte';
         const newSet: CookieSet = {
           id: crypto.randomUUID(),
           name: fileName,
-          sourceLabel: 'File',
+          sourceLabel: 'file',
           content,
           enabled: true,
           updatedAt: nowTime()
@@ -206,7 +203,7 @@ import { onMount } from 'svelte';
         await syncToDiskAndSettings();
       }
     } catch (e) {
-      alert('Errore lettura file: ' + String(e));
+      alert(`${t('cookies.file_read_error')} ${String(e)}`);
     }
   }
 
@@ -226,7 +223,7 @@ import { onMount } from 'svelte';
     const newSet: CookieSet = {
       id: crypto.randomUUID(),
       name: `${firstDomain}_cookies.txt`,
-      sourceLabel: 'Appunti',
+      sourceLabel: 'clipboard',
       content: text || '',
       enabled: true,
       updatedAt: nowTime()
@@ -304,7 +301,7 @@ import { onMount } from 'svelte';
         editingSetId = null;
       }}
     >
-      Set ({cookieSets.length})
+      {t('cookies.tab_sets')} ({cookieSets.length})
     </button>
     <button
       type="button"
@@ -315,28 +312,28 @@ import { onMount } from 'svelte';
         editingSetId = null;
       }}
     >
-      Siti ({siteRows.length})
+      {t('cookies.tab_sites')} ({siteRows.length})
     </button>
   </div>
 
   {#if editingSet}
-    <div class="c-editor-head">Modifica {editingSet.name}</div>
+    <div class="c-editor-head">{t('cookies.edit_title')} {editingSet.name}</div>
     <div class="c-editor-box">
       <div class="c-editor-hint">
-        Netscape cookies.txt: sette campi per riga, separati da tabulazioni.
+        {t('cookies.editor_hint')}
       </div>
       <textarea class="c-textarea" bind:value={editorText} spellcheck="false"></textarea>
       <div class="c-editor-foot">
-        <span class="c-count">{editorCookieCount} cookie.</span>
+        <span class="c-count">{editorCookieCount} {t('cookies.cookie_count')}</span>
         <div class="c-btn-row">
           <button type="button" class="c-btn" onclick={() => (editingSetId = null)}>
-            Chiudi
+            {t('cookies.close')}
           </button>
           <button type="button" class="c-btn" onclick={restoreEdit}>
-            Ripristina
+            {t('cookies.restore')}
           </button>
           <button type="button" class="c-btn active-browser" onclick={saveEdit}>
-            Salva
+            {t('cookies.save')}
           </button>
         </div>
       </div>
@@ -347,9 +344,9 @@ import { onMount } from 'svelte';
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="c-box-head" onclick={() => (addPanelOpen = !addPanelOpen)}>
         <div>
-          <div class="c-box-title">Aggiungi o leggi cookie</div>
+          <div class="c-box-title">{t('cookies.add_title')}</div>
           <div class="c-box-sub">
-            Importa file cookies.txt, incollalo oppure copia i cookie di un browser. Ognuno diventa un set.
+            {t('cookies.add_sub')}
           </div>
         </div>
         {#if addPanelOpen}
@@ -361,23 +358,23 @@ import { onMount } from 'svelte';
 
       {#if addPanelOpen}
         <div>
-          <div class="c-group-lbl">Da un file o dagli appunti</div>
+          <div class="c-group-lbl">{t('cookies.from_file_clip')}</div>
           <div class="c-btn-row">
             <button type="button" class="c-btn" onclick={importCookieFile}>
               <FileText size={14} />
-              <span>Importa file</span>
+              <span>{t('cookies.import_file')}</span>
             </button>
             <button type="button" class="c-btn" onclick={pasteFromClipboard}>
               <ClipboardPaste size={14} />
-              <span>Incolla dagli appunti</span>
+              <span>{t('cookies.paste_clipboard')}</span>
             </button>
           </div>
         </div>
 
         <div>
-          <div class="c-group-lbl">Leggi da un browser</div>
+          <div class="c-group-lbl">{t('cookies.read_browser')}</div>
           <div class="c-box-sub" style="margin-bottom: 6px;">
-            Usa direttamente i cookie del browser selezionato per yt-dlp.
+            {t('cookies.read_browser_sub')}
           </div>
           <div class="c-btn-row">
             {#each [
@@ -401,23 +398,24 @@ import { onMount } from 'svelte';
         <div class="c-info-callout">
           <Info size={16} style="flex-shrink: 0; margin-top: 2px;" />
           <div>
-            <strong>Leggi da un browser</strong>
-            Chrome/Edge/Brave possono bloccare la lettura diretta dei cookie su Windows mentre sono aperti: in quel caso usa Firefox oppure esporta un file cookies.txt e importalo qui sopra.
+            <strong>{t('cookies.browser_warn_title')}</strong>
+            {t('cookies.browser_warn_body')}
           </div>
         </div>
       {/if}
     </div>
 
     {#if cookieSets.length > 0}
-      <div class="c-section-lbl">Set</div>
+      <div class="c-section-lbl">{t('cookies.sets_section')}</div>
       <div class="c-set-list">
         {#each cookieSets as item, idx (item.id)}
           {@const domCount = new Set(parseNetscapeLines(item.content).map((x) => x.cleanDomain)).size}
+          {@const srcText = item.sourceLabel === 'clipboard' || item.sourceLabel === 'Appunti' ? t('cookies.source_clipboard') : item.sourceLabel === 'file' || item.sourceLabel === 'File' ? t('cookies.source_file') : item.sourceLabel}
           <div class="c-set-card">
             <div>
               <div class="c-set-name">{item.name}</div>
               <div class="c-set-meta">
-                {item.sourceLabel}, {domCount} domini, {item.updatedAt}
+                {srcText}, {domCount} {t('cookies.domains_count')}, {item.updatedAt}
               </div>
             </div>
 
@@ -427,7 +425,7 @@ import { onMount } from 'svelte';
                 class="c-icon-btn"
                 disabled={idx === 0}
                 onclick={() => moveSet(idx, -1)}
-                title="Sposta su"
+                title={t('cookies.move_up')}
               >
                 <ChevronUp size={15} />
               </button>
@@ -436,15 +434,15 @@ import { onMount } from 'svelte';
                 class="c-icon-btn"
                 disabled={idx === cookieSets.length - 1}
                 onclick={() => moveSet(idx, 1)}
-                title="Sposta giù"
+                title={t('cookies.move_down')}
               >
                 <ChevronDown size={15} />
               </button>
               <button type="button" class="c-btn" onclick={() => startEdit(item)}>
-                Modifica
+                {t('cookies.edit_btn')}
               </button>
               <button type="button" class="c-danger-btn" onclick={() => removeSet(item.id)}>
-                Rimuovi
+                {t('cookies.remove_btn')}
               </button>
               <input
                 type="checkbox"
@@ -460,7 +458,7 @@ import { onMount } from 'svelte';
   {:else}
     <div class="c-search-bar">
       <Search size={14} />
-      <input type="text" bind:value={domainSearch} placeholder="Cerca domini" />
+      <input type="text" bind:value={domainSearch} placeholder={t('cookies.search_domains')} />
       {#if domainSearch}
         <button type="button" class="c-icon-btn" onclick={() => (domainSearch = '')}>
           <X size={13} />
@@ -470,16 +468,16 @@ import { onMount } from 'svelte';
 
     {#if siteRows.length === 0}
       <div class="c-info-callout">
-        Nessun dominio attivo. Importa un file cookies.txt nella scheda Set.
+        {t('cookies.no_active_domains')}
       </div>
     {:else}
       <table class="c-table">
         <thead>
           <tr>
-            <th>Sito</th>
-            <th>Origine</th>
-            <th>Cookie</th>
-            <th>Scadenza</th>
+            <th>{t('cookies.col_site')}</th>
+            <th>{t('cookies.col_origin')}</th>
+            <th>{t('cookies.col_cookies')}</th>
+            <th>{t('cookies.col_expiry')}</th>
             <th></th>
           </tr>
         </thead>
@@ -505,7 +503,6 @@ import { onMount } from 'svelte';
     {/if}
   {/if}
 </div>
-
 <style>
   @import '$lib/styles/CookiesManager.css';
 </style>

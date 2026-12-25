@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::process::{Command, Stdio};
+use std::time::Instant;
 use tauri::AppHandle;
 
 #[cfg(windows)]
@@ -362,6 +363,76 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
     }
 }
 
+fn parse_playlist_entries(
+    parsed: &Value,
+    engine: &str,
+    is_keyword_search: bool,
+    orig_url: &str,
+) -> Vec<MediaItem> {
+    let mut list = Vec::new();
+    let Some(entries) = parsed["entries"].as_array() else {
+        return list;
+    };
+    for entry in entries {
+        let vid = entry["id"].as_str().unwrap_or("").to_string();
+        if vid.is_empty() {
+            continue;
+        }
+        let title = entry["title"].as_str().unwrap_or("YouTube result").to_string();
+        let uploader = entry["uploader"]
+            .as_str()
+            .or_else(|| entry["channel"].as_str())
+            .or_else(|| parsed["uploader"].as_str())
+            .unwrap_or("YouTube")
+            .to_string();
+        let duration_str = entry["duration"]
+            .as_f64()
+            .map(format_duration)
+            .unwrap_or_else(|| "HD".into());
+        let webpage_url = entry["url"]
+            .as_str()
+            .filter(|s| s.starts_with("http"))
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!(concat!("https://", "www.youtube", ".com/watch?v={}"), vid));
+        let thumbnail = entry["thumbnail"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                entry["thumbnails"]
+                    .as_array()
+                    .and_then(|arr| arr.iter().rev().find_map(|t| t["url"].as_str()))
+            })
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!(concat!("https://", "i.ytimg", ".com/vi/{}/hqdefault.jpg"), vid));
+
+        list.push(MediaItem {
+            id: vid,
+            title,
+            uploader,
+            duration_str,
+            thumbnail,
+            webpage_url,
+            extractor: if engine.starts_with("scsearch") {
+                "SoundCloud Search".into()
+            } else if is_keyword_search {
+                "YouTube Search".into()
+            } else if orig_url.contains("list=RD") || orig_url.contains("start_radio=1") {
+                "YouTube Radio / Mix".into()
+            } else {
+                "YouTube Playlists".into()
+            },
+            description: entry["description"]
+                .as_str()
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(|s| s.chars().take(1500).collect()),
+            formats: default_formats(),
+            audio_tracks: Vec::new(),
+            subtitles: Vec::new(),
+        });
+    }
+    list
+}
 fn apply_cookie_and_fast_args(
     cmd: &mut Command,
     cookies_source: &Option<String>,
@@ -393,6 +464,7 @@ fn apply_cookie_and_fast_args(
         cmd.args(["--extractor-args", "youtube:player_client=default,-web_safari"]);
     }
 }
+
 #[tauri::command]
 pub async fn extract_media_info(
     app: AppHandle,
@@ -403,6 +475,7 @@ pub async fn extract_media_info(
     cookies_source: Option<String>,
     cookies_file: Option<String>,
 ) -> Result<Vec<MediaItem>, String> {
+    let t0 = Instant::now();
     let url = query.trim().to_string();
     if url.is_empty() {
         return Err("Enter a valid URL or search keywords.".into());
@@ -411,20 +484,25 @@ pub async fn extract_media_info(
     let mode = mode.or(search_type).unwrap_or_else(|| "auto".into());
     let engine = engine.unwrap_or_else(|| "ytsearch12".into());
 
+    crate::push_log(&app, "INFO", "extractor", &format!("Query [{}]: {}", engine, url), true);
+
     let is_keyword_search = !url.starts_with("http://") && !url.starts_with("https://");
 
     if is_keyword_search {
-        if engine == "archive" {
-            return crate::search_engines::search_internet_archive(&url, 20).await;
-        }
-        if engine == "torrent" {
-            return crate::search_engines::search_torrents(&url).await;
-        }
-        if engine == "github" {
-            return crate::search_engines::search_github_releases(&url).await;
-        }
-        if engine == "podcast" {
-            return crate::search_engines::search_podcasts_mp3(&url).await;
+        let custom_res = match engine.as_str() {
+            "archive" => Some(crate::search_engines::search_internet_archive(&url, 40).await),
+            "torrent" => Some(crate::search_engines::search_torrents(&url).await),
+            "github" => Some(crate::search_engines::search_github_releases(&url).await),
+            "podcast" => Some(crate::search_engines::search_podcasts_mp3(&url).await),
+            _ => None,
+        };
+        if let Some(res) = custom_res {
+            let ms = t0.elapsed().as_millis();
+            match &res {
+                Ok(items) => crate::push_log(&app, "INFO", &engine, &format!("Found {} results in {} ms", items.len(), ms), true),
+                Err(e) => crate::push_log(&app, "ERROR", &engine, e, true),
+            }
+            return res;
         }
     }
 
@@ -437,8 +515,6 @@ pub async fn extract_media_info(
                 || url.contains("/album/")));
 
     if is_playlist {
-        let ytdlp = get_ytdlp_path(&app)?;
-        let bin_dir = ytdlp.parent().map(|p| p.to_path_buf()).unwrap_or_default();
         let target_query = if is_keyword_search {
             let count: usize = engine
                 .chars()
@@ -457,8 +533,28 @@ pub async fn extract_media_info(
             url.clone()
         };
 
+        let pl_end = if target_query.contains("list=RD") || target_query.contains("start_radio=1") { 25 } else { 0 };
 
+        // 1. Tentativo rapido (<100ms) via Python Worker persistente
+        let app_py = app.clone();
+        let tq_py = target_query.clone();
+        let cs_py = cookies_source.clone();
+        let cf_py = cookies_file.clone();
+        if let Ok(Some(Ok(parsed))) = tauri::async_runtime::spawn_blocking(move || {
+            crate::py_worker::query_ytdlp(&app_py, &tq_py, true, cs_py.as_deref(), cf_py.as_deref(), pl_end)
+        })
+        .await
+        {
+            let list = parse_playlist_entries(&parsed, &engine, is_keyword_search, &url);
+            if !list.is_empty() {
+                crate::push_log(&app, "INFO", "py-worker", &format!("Fast search returned {} items in {} ms", list.len(), t0.elapsed().as_millis()), true);
+                return Ok(list);
+            }
+        }
 
+        // 2. Fallback classico tramite yt-dlp.exe
+        let ytdlp = get_ytdlp_path(&app)?;
+        let bin_dir = ytdlp.parent().map(|p| p.to_path_buf()).unwrap_or_default();
         let c_src_pl = cookies_source.clone();
         let c_file_pl = cookies_file.clone();
 
@@ -469,28 +565,12 @@ pub async fn extract_media_info(
             let mut cmd = Command::new(&ytdlp);
             cmd.env("PATH", new_path);
             cmd.env("PYTHONIOENCODING", "utf-8");
-            cmd.stdin(Stdio::null());
-            cmd.stdout(Stdio::piped());
-            cmd.stderr(Stdio::piped());
-
+            cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
             apply_cookie_and_fast_args(&mut cmd, &c_src_pl, &c_file_pl);
-
-            if target_query.contains("list=RD") || target_query.contains("start_radio=1") {
-                cmd.args(["--playlist-end", "25"]);
-            }
-
-            cmd.args([
-                "--encoding",
-                "utf-8",
-                "--flat-playlist",
-                "--dump-single-json",
-                "--no-warnings",
-                &target_query,
-            ]);
-
+            if pl_end > 0 { cmd.args(["--playlist-end", "25"]); }
+            cmd.args(["--encoding", "utf-8", "--flat-playlist", "--dump-single-json", "--no-warnings", &target_query]);
             #[cfg(windows)]
             cmd.creation_flags(0x08000000);
-
             cmd.output()
         })
         .await
@@ -500,74 +580,43 @@ pub async fn extract_media_info(
         if output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout);
             if let Ok(parsed) = serde_json::from_str::<Value>(&stdout) {
-                if let Some(entries) = parsed["entries"].as_array() {
-                    let mut list = Vec::new();
-                    for entry in entries {
-                        let vid = entry["id"].as_str().unwrap_or("").to_string();
-                        if vid.is_empty() {
-                            continue;
-                        }
-                        let title = entry["title"]
-                            .as_str()
-                            .unwrap_or("YouTube result")
-                            .to_string();
-                        let uploader = entry["uploader"]
-                            .as_str()
-                            .or_else(|| entry["channel"].as_str())
-                            .or_else(|| parsed["uploader"].as_str())
-                            .unwrap_or("YouTube")
-                            .to_string();
-                        let duration_str = entry["duration"]
-                            .as_f64()
-                            .map(format_duration)
-                            .unwrap_or_else(|| "HD".into());
-                        let webpage_url = entry["url"]
-                            .as_str()
-                            .filter(|s| s.starts_with("http"))
-                            .map(|s| s.to_string())
-                            .unwrap_or_else(|| format!("https://youtube.com{}", vid));
-                        let thumbnail = entry["thumbnail"]
-                            .as_str()
-                            .filter(|s| !s.is_empty())
-                            .or_else(|| {
-                                entry["thumbnails"]
-                                    .as_array()
-                                    .and_then(|arr| arr.iter().rev().find_map(|t| t["url"].as_str()))
-                            })
-                            .map(|s| s.to_string())
-                            .unwrap_or_else(|| format!("https://ytimg.com{}/hqdefault.jpg", vid));
-
-                        list.push(MediaItem {
-                            id: vid,
-                            title,
-                            uploader,
-                            duration_str,
-                            thumbnail,
-                            webpage_url,
-                            extractor: if is_keyword_search {
-                                "YouTube Search".into()
-                            } else if url.contains("list=RD") || url.contains("start_radio=1") {
-                                "YouTube Radio / Mix".into()
-                            } else {
-                                "YouTube Playlists".into()
-                            },
-                            description: entry["description"]
-                                .as_str()
-                                .map(|s| s.trim())
-                                .filter(|s| !s.is_empty())
-                                .map(|s| s.chars().take(1500).collect()),
-                            formats: default_formats(),
-                            audio_tracks: Vec::new(),
-                            subtitles: Vec::new(),
-                        });
-                    }
-                    if !list.is_empty() {
-                        return Ok(list);
-                    }
+                let list = parse_playlist_entries(&parsed, &engine, is_keyword_search, &url);
+                if !list.is_empty() {
+                    crate::push_log(&app, "INFO", "extractor", &format!("Playlist/Search returned {} items in {} ms", list.len(), t0.elapsed().as_millis()), true);
+                    return Ok(list);
                 }
             }
         }
     }
+    // Singolo video: 1. Tentativo rapido (<100ms) via Python Worker persistente
+    let app_py = app.clone();
+    let url_py = url.clone();
+    let cs_py = cookies_source.clone();
+    let cf_py = cookies_file.clone();
+    if let Ok(Some(py_res)) = tauri::async_runtime::spawn_blocking(move || {
+        crate::py_worker::query_ytdlp(&app_py, &url_py, false, cs_py.as_deref(), cf_py.as_deref(), 0)
+    })
+    .await
+    {
+        if let Ok(parsed) = py_res {
+            let mut item = parse_single_entry(&parsed, &url);
+            if item.thumbnail.is_empty() && item.webpage_url.starts_with("http") {
+                if let Some(og) = fetch_og_image(&item.webpage_url).await {
+                    item.thumbnail = og;
+                }
+            }
+            crate::push_log(
+                &app,
+                "INFO",
+                "py-worker",
+                &format!("Fast extracted '{}' ({} formats) in {} ms", item.title, item.formats.len(), t0.elapsed().as_millis()),
+                true,
+            );
+            return Ok(vec![item]);
+        }
+    }
+
+    // 2. Fallback classico tramite yt-dlp.exe
     let ytdlp = get_ytdlp_path(&app)?;
     let bin_dir = ytdlp.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let target_url = url.clone();
@@ -610,11 +659,13 @@ pub async fn extract_media_info(
 
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if err.is_empty() {
+        let final_err = if err.is_empty() {
             "Unable to extract media from this URL.".into()
         } else {
             err
-        });
+        };
+        crate::push_log(&app, "ERROR", "extractor", &final_err, true);
+        return Err(final_err);
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -628,11 +679,30 @@ pub async fn extract_media_info(
         }
     }
 
+    crate::push_log(
+        &app,
+        "INFO",
+        "extractor",
+        &format!("Extracted '{}' ({} formats) in {} ms", item.title, item.formats.len(), t0.elapsed().as_millis()),
+        true,
+    );
+
     Ok(vec![item])
 }
 
 #[tauri::command]
 pub async fn fetch_video_formats(app: AppHandle, url: String) -> Result<Vec<VideoFormatOption>, String> {
+    let app_py = app.clone();
+    let url_py = url.clone();
+    if let Ok(Some(Ok(parsed))) = tauri::async_runtime::spawn_blocking(move || {
+        crate::py_worker::query_ytdlp(&app_py, &url_py, false, None, None, 0)
+    })
+    .await
+    {
+        let item = parse_single_entry(&parsed, &url);
+        return Ok(item.formats);
+    }
+
     let ytdlp = get_ytdlp_path(&app)?;
     let bin_dir = ytdlp.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let target_url = url.clone();
@@ -643,22 +713,10 @@ pub async fn fetch_video_formats(app: AppHandle, url: String) -> Result<Vec<Vide
 
         let mut cmd = Command::new(&ytdlp);
         cmd.env("PATH", new_path);
-        cmd.stdin(Stdio::null());
-        cmd.stdout(Stdio::piped());
-        cmd.stderr(Stdio::piped());
-        cmd.args([
-            "--no-playlist",
-            "--no-check-certificates",
-            "--extractor-args",
-            "youtube:player_client=default,-web_safari",
-            "--dump-single-json",
-            "--no-warnings",
-            &target_url,
-        ]);
-
+        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        cmd.args(["--no-playlist", "--no-check-certificates", "--extractor-args", "youtube:player_client=default,-web_safari", "--dump-single-json", "--no-warnings", &target_url]);
         #[cfg(windows)]
         cmd.creation_flags(0x08000000);
-
         cmd.output()
     })
     .await
@@ -690,24 +748,10 @@ pub async fn fetch_video_description(app: AppHandle, url: String) -> Result<Stri
         let mut cmd = Command::new(&ytdlp);
         cmd.env("PATH", new_path);
         cmd.env("PYTHONIOENCODING", "utf-8");
-        cmd.stdin(Stdio::null());
-        cmd.stdout(Stdio::piped());
-        cmd.stderr(Stdio::piped());
-        cmd.args([
-            "--encoding",
-            "utf-8",
-            "--get-description",
-            "--no-check-certificates",
-            "--extractor-args",
-            "youtube:player_client=default,-web_safari",
-            "--no-warnings",
-            "--no-playlist",
-            &url,
-        ]);
-
+        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        cmd.args(["--encoding", "utf-8", "--get-description", "--no-check-certificates", "--extractor-args", "youtube:player_client=default,-web_safari", "--no-warnings", "--no-playlist", &url]);
         #[cfg(windows)]
         cmd.creation_flags(0x08000000);
-
         cmd.output()
     })
     .await
@@ -715,11 +759,7 @@ pub async fn fetch_video_description(app: AppHandle, url: String) -> Result<Stri
     .map_err(|e| format!("yt-dlp error: {}", e))?;
 
     let desc = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if desc.is_empty() {
-        Ok("No description available for this video.".into())
-    } else {
-        Ok(desc.chars().take(1500).collect())
-    }
+    if desc.is_empty() { Ok("No description available for this video.".into()) } else { Ok(desc.chars().take(1500).collect()) }
 }
 
 #[tauri::command]

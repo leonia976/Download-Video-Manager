@@ -1,55 +1,19 @@
+use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-static ACTIVE_TASKS: LazyLock<Mutex<HashMap<String, u32>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-static TASK_ACTIONS: LazyLock<Mutex<HashMap<String, String>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static ACTIVE_TASKS: LazyLock<Mutex<HashMap<String, u32>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static TASK_ACTIONS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn default_audio_lang() -> String {
-    "it_en".into()
-}
-
-#[derive(Deserialize, Clone)]
-pub struct DownloadSettings {
-    #[serde(default)]
-    pub video_codec: String,
-    #[serde(default)]
-    pub audio_codec: String,
-    pub video: bool,
-    pub use_aria2c: Option<bool>,
-    pub compatible_video: Option<bool>,
-    pub extra_args: Option<String>,
-    pub audio: bool,
-    pub ffmpeg_merge: bool,
-    pub embed_chapters: bool,
-    pub sponsor_block: bool,
-    pub embed_subs: bool,
-    pub auto_subs: bool,
-    pub embed_thumbnail: bool,
-    pub embed_metadata: bool,
-    pub write_info_json: bool,
-    pub sub_langs: Option<Vec<String>>,
-    pub file_conflict: String,
-    pub output_template: String,
-    pub container: String,
-    #[serde(default = "default_audio_lang")]
-    pub audio_lang: String,
-    pub speed_limit: Option<String>,
-    pub clip_start: Option<String>,
-    pub cookies_source: Option<String>,
-    pub cookies_file: Option<String>,
-    pub clip_end: Option<String>,
-}
 
 #[derive(Serialize, Clone)]
 pub struct DownloadProgressPayload {
@@ -63,48 +27,53 @@ pub struct DownloadProgressPayload {
     pub error: Option<String>,
 }
 
+#[derive(Deserialize, Clone)]
+pub struct DownloadSettings {
+    pub video: bool,
+    pub audio: bool,
+    pub container: String,
+    pub video_codec: String,
+    pub audio_codec: String,
+    pub audio_lang: String,
+    pub speed_limit: Option<String>,
+    pub output_template: String,
+    pub file_conflict: String,
+    pub embed_chapters: bool,
+    pub sponsor_block: bool,
+    pub embed_subs: bool,
+    pub auto_subs: bool,
+    pub sub_langs: Option<Vec<String>>,
+    pub embed_thumbnail: bool,
+    pub embed_metadata: bool,
+    pub write_info_json: bool,
+    pub ffmpeg_merge: bool,
+    pub use_aria2c: Option<bool>,
+    pub compatible_video: Option<bool>,
+    pub cookies_source: Option<String>,
+    pub cookies_file: Option<String>,
+    pub extra_args: Option<String>,
+    pub clip_start: Option<String>,
+    pub clip_end: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct HistoryEntry {
     pub id: String,
     pub title: String,
     pub url: String,
     pub thumbnail: String,
-    pub format_id: String,
     pub format_label: String,
-    pub size_str: String,
     pub file_path: String,
-    pub downloaded_at: String,
+    pub timestamp: String,
 }
 
-fn resolve_real_path(raw: &str) -> String {
-    let p = std::path::Path::new(raw);
-    if p.exists() {
-        return raw.to_string();
-    }
-    if let (Some(parent), Some(target_name)) = (p.parent(), p.file_name().and_then(|n| n.to_str())) {
-        if let Ok(entries) = std::fs::read_dir(parent) {
-            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-            let prefix: String = target_name.chars().take_while(|&c| c != '\u{FFFD}').collect();
-            for entry in entries.flatten() {
-                let path_buf = entry.path();
-                if let Some(name) = path_buf.file_name().and_then(|n| n.to_str()) {
-                    if !prefix.is_empty() && name.starts_with(&prefix) && name.ends_with(ext) {
-                        return path_buf.to_string_lossy().to_string();
-                    }
-                }
-            }
-        }
-    }
-    raw.to_string()
-}
-
-fn parse_custom_args(input: &str) -> Vec<String> {
-    let mut result = Vec::new();
+fn parse_custom_args(raw: &str) -> Vec<String> {
+    let mut args = Vec::new();
     let mut current = String::new();
     let mut in_quotes = false;
     let mut quote_char = '"';
 
-    for c in input.chars() {
+    for c in raw.chars() {
         if in_quotes {
             if c == quote_char {
                 in_quotes = false;
@@ -116,16 +85,50 @@ fn parse_custom_args(input: &str) -> Vec<String> {
             quote_char = c;
         } else if c.is_whitespace() {
             if !current.is_empty() {
-                result.push(std::mem::take(&mut current));
+                args.push(current.clone());
+                current.clear();
             }
         } else {
             current.push(c);
         }
     }
     if !current.is_empty() {
-        result.push(current);
+        args.push(current);
     }
-    result
+    args
+}
+
+fn resolve_real_path(raw: &str) -> String {
+    let clean = raw.trim().trim_matches('"');
+    if clean.is_empty() {
+        return String::new();
+    }
+    let p = std::path::Path::new(clean);
+    if p.exists() {
+        return clean.to_string();
+    }
+
+    if let (Some(parent), Some(fname)) = (p.parent(), p.file_name().and_then(|f| f.to_str())) {
+        if let Ok(entries) = std::fs::read_dir(parent) {
+            let target_chars: Vec<char> = fname.chars().collect();
+            for entry in entries.flatten() {
+                let candidate = entry.file_name();
+                let cand_str = candidate.to_string_lossy();
+                let cand_chars: Vec<char> = cand_str.chars().collect();
+                if cand_chars.len() == target_chars.len() {
+                    let matches = target_chars
+                        .iter()
+                        .zip(cand_chars.iter())
+                        .all(|(tc, cc)| *tc == '\u{FFFD}' || tc == cc);
+                    if matches {
+                        return entry.path().to_string_lossy().to_string();
+                    }
+                }
+            }
+        }
+    }
+
+    clean.to_string()
 }
 #[tauri::command]
 pub async fn start_media_download(
@@ -137,56 +140,48 @@ pub async fn start_media_download(
     use_aria2c: bool,
     settings: DownloadSettings,
 ) -> Result<(), String> {
-    crate::push_log(&app, "INFO", "downloader", &format!("Download started: {}", url), true);
     let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let bin_dir = base.join("bin");
     let ytdlp = bin_dir.join("yt-dlp.exe");
+
     if !ytdlp.exists() {
-        return Err("yt-dlp.exe not found. Install it from the Tools tab..".into());
+        return Err("yt-dlp.exe not found. Please install the components from Tools first.".into());
     }
 
-    let aria2c_exists = bin_dir.join("aria2c.exe").exists();
+    {
+        let mut actions = TASK_ACTIONS.lock().unwrap();
+        actions.remove(&task_id);
+    }
+
     let tid = task_id.clone();
-
-    tauri::async_runtime::spawn_blocking(move || {
-        {
-            let mut actions = TASK_ACTIONS.lock().unwrap();
-            actions.remove(&tid);
-        }
-
+    std::thread::spawn(move || {
         let current_path = std::env::var("PATH").unwrap_or_default();
         let new_path = format!("{};{}", bin_dir.to_string_lossy(), current_path);
-
-        let mut use_multistreams = false;
-        let is_compat = settings.compatible_video.unwrap_or(false);
-        let v_codec = if is_compat { "[vcodec^=avc1]" } else { "" };
-        let a_codec = if is_compat { "[acodec^=mp4a]" } else { "" };
+        let aria2c_exists = bin_dir.join("aria2c.exe").exists();
 
         let is_mp3_preset = format_id.starts_with("mp3_");
-        let is_exact_format = !format_id.starts_with("best") && !is_mp3_preset;
+        let is_exact_format = !format_id.is_empty()
+            && !is_mp3_preset
+            && !format_id.starts_with("bestvideo")
+            && format_id != "best";
 
-        let effective_format = if is_exact_format {
-            format!("{}/bestvideo[height<=1080]+bestaudio/best", format_id)
-        } else if (!settings.video && settings.audio) || is_mp3_preset {
-            match settings.audio_lang.as_str() {
-                "original" => format!("bestaudio{0}/bestaudio/best", a_codec),
-                custom if custom != "it_en" && !custom.is_empty() => {
-                    format!(
-                        "bestaudio{0}[language={1}]/bestaudio[language={1}]/bestaudio/best",
-                        a_codec, custom
-                    )
-                }
-                _ => format!(
-                    "bestaudio{0}[language=it]/bestaudio{0}[language=en]/bestaudio[language=it]/bestaudio[language=en]/bestaudio/best",
-                    a_codec
-                ),
+        let mut use_multistreams = false;
+        let effective_format = if is_mp3_preset {
+            "bestaudio/best".to_string()
+        } else if !settings.video && settings.audio {
+            if is_exact_format {
+                format_id.clone()
+            } else {
+                "bestaudio/best".to_string()
             }
-        } else {
-            let h_filter = if format_id.contains("2160") {
-                "[height<=2160]"
-            } else if format_id.contains("1440") {
-                "[height<=1440]"
-            } else if format_id.contains("1080") {
+        } else if is_exact_format {
+            if format_id.contains('+') {
+                format_id.clone()
+            } else {
+                format!("{}+bestaudio/{}/best", format_id, format_id)
+            }
+        } else if settings.compatible_video.unwrap_or(false) {
+            let max_h = if format_id.contains("1080") {
                 "[height<=1080]"
             } else if format_id.contains("720") {
                 "[height<=720]"
@@ -194,38 +189,37 @@ pub async fn start_media_download(
                 "[height<=480]"
             } else if format_id.contains("360") {
                 "[height<=360]"
-            } else if format_id.contains("240") {
-                "[height<=240]"
-            } else if format_id.contains("144") {
-                "[height<=144]"
             } else {
                 ""
             };
-
-            match settings.audio_lang.as_str() {
-                "original" => format!(
-                    "bestvideo{0}{1}[protocol!=m3u8_native]+bestaudio{2}/bestvideo{0}[protocol!=m3u8_native]+bestaudio/bestvideo{0}+bestaudio/best{0}/best",
-                    h_filter, v_codec, a_codec
-                ),
-                "all" => {
-                    use_multistreams = true;
-                    format!(
-                        "bestvideo{0}{1}[protocol!=m3u8_native]+mergeall[vcodec=none]/bestvideo{0}[protocol!=m3u8_native]+mergeall[vcodec=none]/bestvideo{0}+bestaudio/best",
-                        h_filter, v_codec
-                    )
-                }
-                custom if custom != "it_en" && !custom.is_empty() => {
-                    format!(
-                        "bestvideo{0}{1}[protocol!=m3u8_native]+bestaudio{2}[language={3}]/bestvideo{0}[protocol!=m3u8_native]+bestaudio[language={3}]/bestvideo{0}+bestaudio/best{0}/best",
-                        h_filter, v_codec, a_codec, custom
-                    )
-                }
-                _ => format!(
-                    "bestvideo{0}{1}[protocol!=m3u8_native]+bestaudio{2}[language=it]/bestvideo{0}{1}[protocol!=m3u8_native]+bestaudio{2}[language=en]/bestvideo{0}[protocol!=m3u8_native]+bestaudio[language=it]/bestvideo{0}[protocol!=m3u8_native]+bestaudio[language=en]/bestvideo{0}+bestaudio/best{0}/best",
-                    h_filter, v_codec, a_codec
-                ),
+            format!(
+                "bestvideo{}[vcodec^=avc1]+bestaudio[acodec^=mp4a]/best{}[ext=mp4]/best",
+                max_h, max_h
+            )
+        } else if settings.audio_lang == "all" {
+            use_multistreams = true;
+            if format_id.contains('+') {
+                format_id.replace("+bestaudio", "+mergeall[vcodec=none]")
+            } else {
+                "bestvideo+mergeall[vcodec=none]/best".to_string()
             }
+        } else if !settings.audio_lang.is_empty() && settings.audio_lang != "default" {
+            let lang = &settings.audio_lang;
+            if format_id.contains('+') {
+                let parts: Vec<&str> = format_id.splitn(2, '+').collect();
+                format!(
+                    "{}+bestaudio[language^={}]/bestvideo+bestaudio[language^={}]/best",
+                    parts[0], lang, lang
+                )
+            } else {
+                format!("bestvideo+bestaudio[language^={}]/best", lang)
+            }
+        } else if format_id.is_empty() {
+            "bestvideo+bestaudio/best".to_string()
+        } else {
+            format_id.clone()
         };
+
         let tmpl = if settings.output_template.trim().is_empty() {
             "%(title)s.%(ext)s".to_string()
         } else {
@@ -262,7 +256,6 @@ pub async fn start_media_download(
             "-o".to_string(),
             output_template,
         ];
-
         if let Some(ref limit) = settings.speed_limit {
             if !limit.is_empty() && limit != "0" {
                 args.push("--limit-rate".to_string());
@@ -373,9 +366,7 @@ pub async fn start_media_download(
             _ => args.push("--no-overwrites".to_string()),
         }
 
-        if settings.embed_chapters {
-            args.push("--embed-chapters".to_string());
-        }
+        if settings.embed_chapters { args.push("--embed-chapters".to_string()); }
         if settings.sponsor_block {
             args.push("--sponsorblock-remove".to_string());
             args.push("all".to_string());
@@ -387,24 +378,14 @@ pub async fn start_media_download(
                 .filter(|v| !v.is_empty())
                 .map(|v| v.join(","))
                 .unwrap_or_else(|| "it,en".to_string());
-
             args.push("--embed-subs".to_string());
             args.push("--sub-langs".to_string());
             args.push(langs);
         }
-        if settings.auto_subs {
-            args.push("--write-auto-subs".to_string());
-        }
-        if settings.embed_thumbnail {
-            args.push("--embed-thumbnail".to_string());
-        }
-        if settings.embed_metadata {
-            args.push("--embed-metadata".to_string());
-        }
-        if settings.write_info_json {
-            args.push("--write-info-json".to_string());
-        }
-
+        if settings.auto_subs { args.push("--write-auto-subs".to_string()); }
+        if settings.embed_thumbnail { args.push("--embed-thumbnail".to_string()); }
+        if settings.embed_metadata { args.push("--embed-metadata".to_string()); }
+        if settings.write_info_json { args.push("--write-info-json".to_string()); }
         let start = settings.clip_start.as_deref().unwrap_or("").trim();
         let end = settings.clip_end.as_deref().unwrap_or("").trim();
         if !start.is_empty() || !end.is_empty() {
@@ -461,18 +442,9 @@ pub async fn start_media_download(
 
         args.push(url.clone());
 
-        let _ = app.emit(
-            "app-log",
-            serde_json::json!({
-                "timestamp": "",
-                "level": "info",
-                "source": "yt-dlp",
-                "message": format!("$ yt-dlp {}", args.join(" "))
-            }),
-        );
+        crate::push_log(&app, "INFO", "yt-dlp", &format!("$ yt-dlp {}", args.join(" ")), true);
 
         let mut cmd = Command::new(&ytdlp);
-
         cmd.env("PATH", new_path);
         cmd.env("PYTHONUTF8", "1");
         cmd.env("PYTHONIOENCODING", "utf-8");
@@ -484,9 +456,11 @@ pub async fn start_media_download(
 
         #[cfg(windows)]
         cmd.creation_flags(0x08000000);
+
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
+                crate::push_log(&app, "ERROR", "yt-dlp", &format!("Startup error: {}", e), true);
                 let _ = app.emit(
                     "download-progress",
                     DownloadProgressPayload {
@@ -513,7 +487,6 @@ pub async fn start_media_download(
         let stderr = child.stderr.take().unwrap();
 
         let last_emit = Arc::new(Mutex::new(Instant::now() - Duration::from_millis(250)));
-
         let app_err = app.clone();
         let tid_err = tid.clone();
         let is_ffmpeg_active = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -525,36 +498,18 @@ pub async fn start_media_download(
             let mut err_line = String::new();
             let mut last_err = String::new();
             while let Ok(n) = err_reader.read_line(&mut err_line) {
-                if n == 0 {
-                    break;
-                }
+                if n == 0 { break; }
                 let trimmed = err_line.trim();
                 if !trimmed.is_empty() {
                     let is_err = trimmed.contains("ERROR:") || trimmed.starts_with("ERROR");
-                    let _ = app_err.emit(
-                        "app-log",
-                        serde_json::json!({
-                            "timestamp": "",
-                            "level": if is_err { "error" } else { "info" },
-                            "source": "yt-dlp",
-                            "message": trimmed
-                        }),
-                    );
+                    crate::push_log(&app_err, if is_err { "ERROR" } else { "INFO" }, "yt-dlp", trimmed, true);
                     if is_err {
                         last_err = trimmed.to_string();
                     } else {
                         let mut dummy = None;
-                        parse_line(
-                            trimmed,
-                            &app_err,
-                            &tid_err,
-                            &mut dummy,
-                            &ffmpeg_flag_err,
-                            &last_emit_err,
-                        );
+                        parse_line(trimmed, &app_err, &tid_err, &mut dummy, &ffmpeg_flag_err, &last_emit_err);
                     }
                 }
-
                 err_line.clear();
             }
             last_err
@@ -565,9 +520,7 @@ pub async fn start_media_download(
         let mut final_file: Option<String> = None;
 
         while let Ok(n) = reader.read_line(&mut line) {
-            if n == 0 {
-                break;
-            }
+            if n == 0 { break; }
             let trimmed = line.trim();
             if !trimmed.is_empty() && !trimmed.starts_with("PROG:") && !trimmed.starts_with("DVM_PROGRESS:") {
                 let display_msg = if let Some(path) = trimmed.strip_prefix("FINAL_PATH:") {
@@ -575,28 +528,11 @@ pub async fn start_media_download(
                 } else {
                     trimmed.to_string()
                 };
-                let _ = app.emit(
-                    "app-log",
-                    serde_json::json!({
-                        "timestamp": "",
-                        "level": "info",
-                        "source": "yt-dlp",
-                        "message": display_msg
-                    }),
-                );
+                crate::push_log(&app, "INFO", "yt-dlp", &display_msg, true);
             }
-
-            parse_line(
-                &line,
-                &app,
-                &tid,
-                &mut final_file,
-                &is_ffmpeg_active,
-                &last_emit,
-            );
+            parse_line(&line, &app, &tid, &mut final_file, &is_ffmpeg_active, &last_emit);
             line.clear();
         }
-
         let status = child.wait();
         let last_stderr = stderr_handle.join().unwrap_or_default();
 
@@ -628,6 +564,7 @@ pub async fn start_media_download(
             }
             return;
         }
+
         match status {
             Ok(s) if s.success() => {
                 let valid_file = final_file
@@ -654,6 +591,7 @@ pub async fn start_media_download(
                         }
                     }
 
+                    crate::push_log(&app, "INFO", "downloader", &format!("Completed: {}", real_path), true);
                     let _ = app.emit(
                         "download-progress",
                         DownloadProgressPayload {
@@ -673,6 +611,7 @@ pub async fn start_media_download(
                     } else {
                         last_stderr
                     };
+                    crate::push_log(&app, "ERROR", "downloader", &err_msg, true);
                     let _ = app.emit(
                         "download-progress",
                         DownloadProgressPayload {
@@ -694,6 +633,7 @@ pub async fn start_media_download(
                 } else {
                     last_stderr
                 };
+                crate::push_log(&app, "ERROR", "downloader", &err_msg, true);
                 let _ = app.emit(
                     "download-progress",
                     DownloadProgressPayload {
@@ -723,9 +663,7 @@ fn parse_line(
     last_emit: &Arc<Mutex<Instant>>,
 ) {
     let trimmed = line.trim();
-    if trimmed.is_empty() {
-        return;
-    }
+    if trimmed.is_empty() { return; }
 
     if let Some(path) = trimmed.strip_prefix("FINAL_PATH:") {
         *final_file = Some(resolve_real_path(path.trim()));
@@ -738,83 +676,36 @@ fn parse_line(
         || trimmed.starts_with("[Fixup")
     {
         ffmpeg_flag.store(true, std::sync::atomic::Ordering::SeqCst);
-        let msg = if trimmed.starts_with("[VideoConvertor]") {
-            "FFmpeg encoding codec..."
-        } else {
-            "FFmpeg processing..."
-        };
-        let _ = app.emit(
-            "download-progress",
-            DownloadProgressPayload {
-                task_id: tid.to_string(),
-                status: "merging".into(),
-                progress: 99.0,
-                speed: msg.into(),
-                eta: "Wait...".into(),
-                size_str: "".into(),
-                file_path: None,
-                error: None,
-            },
-        );
+        let msg = if trimmed.starts_with("[VideoConvertor]") { "FFmpeg encoding codec..." } else { "FFmpeg processing..." };
+        let _ = app.emit("download-progress", DownloadProgressPayload { task_id: tid.to_string(), status: "merging".into(), progress: 99.0, speed: msg.into(), eta: "Wait...".into(), size_str: "".into(), file_path: None, error: None });
         return;
     }
+
     if let Some(rest) = trimmed.strip_prefix("PROG:") {
-        if ffmpeg_flag.load(std::sync::atomic::Ordering::SeqCst) {
-            return;
-        }
+        if ffmpeg_flag.load(std::sync::atomic::Ordering::SeqCst) { return; }
         let parts: Vec<&str> = rest.split('|').collect();
         let pct_str = parts.first().unwrap_or(&"0").replace('%', "").trim().to_string();
         let progress = pct_str.parse::<f64>().unwrap_or(0.0);
 
         if progress < 99.9 {
             let mut guard = last_emit.lock().unwrap();
-            if guard.elapsed() < Duration::from_millis(250) {
-                return;
-            }
+            if guard.elapsed() < Duration::from_millis(250) { return; }
             *guard = Instant::now();
         }
 
         let raw_speed = parts.get(1).unwrap_or(&"").trim();
-        let speed = if progress >= 99.9 {
-            "FFmpeg starting...".to_string()
-        } else if raw_speed == "N/A" || raw_speed == "Unknown" {
-            "".to_string()
-        } else {
-            raw_speed.to_string()
-        };
-
+        let speed = if progress >= 99.9 { "FFmpeg starting...".to_string() } else if raw_speed == "N/A" || raw_speed == "Unknown" { "".to_string() } else { raw_speed.to_string() };
         let raw_eta = parts.get(2).unwrap_or(&"").trim();
-        let eta = if raw_eta == "N/A" || raw_eta == "Unknown" {
-            "--:--".to_string()
-        } else {
-            raw_eta.to_string()
-        };
-
+        let eta = if raw_eta == "N/A" || raw_eta == "Unknown" { "--:--".to_string() } else { raw_eta.to_string() };
         let raw_size = parts.get(3).unwrap_or(&"").trim();
-        let size_str = if raw_size == "N/A" || raw_size == "Unknown" {
-            "".to_string()
-        } else {
-            raw_size.to_string()
-        };
+        let size_str = if raw_size == "N/A" || raw_size == "Unknown" { "".to_string() } else { raw_size.to_string() };
 
-        let _ = app.emit(
-            "download-progress",
-            DownloadProgressPayload {
-                task_id: tid.to_string(),
-                status: if progress >= 99.9 { "merging".into() } else { "downloading".into() },
-                progress,
-                speed,
-                eta,
-                size_str,
-                file_path: None,
-                error: None,
-            },
-        );
+        let _ = app.emit("download-progress", DownloadProgressPayload { task_id: tid.to_string(), status: if progress >= 99.9 { "merging".into() } else { "downloading".into() }, progress, speed, eta, size_str, file_path: None, error: None });
     }
 }
-
 #[tauri::command]
-pub fn pause_or_cancel_download(task_id: String, action: String) -> Result<(), String> {
+pub fn pause_or_cancel_download(app: AppHandle, task_id: String, action: String) -> Result<(), String> {
+    crate::push_log(&app, "WARN", "queue", &format!("Task {} action: {}", task_id, action), true);
     {
         let mut actions = TASK_ACTIONS.lock().unwrap();
         actions.insert(task_id.clone(), action);
@@ -892,6 +783,7 @@ pub fn load_download_history(app: AppHandle) -> Result<Vec<HistoryEntry>, String
 
     Ok(entries)
 }
+
 #[tauri::command]
 pub async fn start_aria2_download(
     app: AppHandle,
@@ -899,16 +791,14 @@ pub async fn start_aria2_download(
     url: String,
     output_dir: String,
 ) -> Result<(), String> {
-    let bin_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("bin");
+    let bin_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("bin");
     let aria2_path = bin_dir.join("aria2c.exe");
 
     if !aria2_path.exists() {
         return Err("aria2c.exe not found. Install it from Tools first.".into());
     }
+
+    crate::push_log(&app, "INFO", "aria2c", &format!("Starting aria2c (16x): {}", url), true);
 
     let tid = task_id.clone();
     std::thread::spawn(move || {
@@ -929,6 +819,7 @@ pub async fn start_aria2_download(
             "-k",
             "1M",
             "--continue=true",
+            "--content-disposition=true",
             "--seed-time=0",
             "--summary-interval=1",
             "--console-log-level=notice",
@@ -942,19 +833,8 @@ pub async fn start_aria2_download(
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
-                let _ = app.emit(
-                    "download-progress",
-                    DownloadProgressPayload {
-                        task_id: tid,
-                        status: "error".into(),
-                        progress: 0.0,
-                        speed: "".into(),
-                        eta: "".into(),
-                        size_str: "".into(),
-                        file_path: None,
-                        error: Some(format!("aria2c startup error: {}", e)),
-                    },
-                );
+                crate::push_log(&app, "ERROR", "aria2c", &format!("Startup error: {}", e), true);
+                let _ = app.emit("download-progress", DownloadProgressPayload { task_id: tid, status: "error".into(), progress: 0.0, speed: "".into(), eta: "".into(), size_str: "".into(), file_path: None, error: Some(format!("aria2c startup error: {}", e)) });
                 return;
             }
         };
@@ -968,14 +848,11 @@ pub async fn start_aria2_download(
         let mut reader = BufReader::new(stdout);
         let mut buf = Vec::new();
         let mut byte = [0u8; 1];
-
         let throttle_interval = Duration::from_millis(250);
         let mut last_emit = Instant::now() - throttle_interval;
 
         while let Ok(n) = reader.read(&mut byte) {
-            if n == 0 {
-                break;
-            }
+            if n == 0 { break; }
             if byte[0] == b'\n' || byte[0] == b'\r' {
                 if !buf.is_empty() {
                     let line = String::from_utf8_lossy(&buf).to_string();
@@ -986,56 +863,14 @@ pub async fn start_aria2_download(
                             if let Ok(pct) = trimmed[p_start + 1..p_end].parse::<f64>() {
                                 if last_emit.elapsed() >= throttle_interval || pct >= 99.9 {
                                     last_emit = Instant::now();
-                                    let _ = app.emit(
-                                        "download-log",
-                                        serde_json::json!({
-                                            "task_id": tid,
-                                            "line": trimmed
-                                        }),
-                                    );
-
-                                    let size_str = trimmed
-                                        .split_whitespace()
-                                        .nth(1)
-                                        .and_then(|s| s.split('(').next())
-                                        .unwrap_or("")
-                                        .to_string();
-                                    let speed = trimmed
-                                        .split("DL:")
-                                        .nth(1)
-                                        .and_then(|s| s.split_whitespace().next())
-                                        .unwrap_or("")
-                                        .to_string();
-                                    let eta = trimmed
-                                        .split("ETA:")
-                                        .nth(1)
-                                        .and_then(|s| s.split(']').next())
-                                        .unwrap_or("--:--")
-                                        .to_string();
-
-                                    let _ = app.emit(
-                                        "download-progress",
-                                        DownloadProgressPayload {
-                                            task_id: tid.clone(),
-                                            status: "downloading".into(),
-                                            progress: pct,
-                                            speed,
-                                            eta,
-                                            size_str,
-                                            file_path: None,
-                                            error: None,
-                                        },
-                                    );
+                                    let size_str = trimmed.split_whitespace().nth(1).and_then(|s| s.split('(').next()).unwrap_or("").to_string();
+                                    let speed = trimmed.split("DL:").nth(1).and_then(|s| s.split_whitespace().next()).unwrap_or("").to_string();
+                                    let eta = trimmed.split("ETA:").nth(1).and_then(|s| s.split(']').next()).unwrap_or("--:--").to_string();
+                                    let _ = app.emit("download-progress", DownloadProgressPayload { task_id: tid.clone(), status: "downloading".into(), progress: pct, speed, eta, size_str, file_path: None, error: None });
                                 }
                             }
-                        } else {
-                            let _ = app.emit(
-                                "download-log",
-                                serde_json::json!({
-                                    "task_id": tid,
-                                    "line": trimmed
-                                }),
-                            );
+                        } else if trimmed.contains("Download complete:") || trimmed.contains("ERROR") {
+                            crate::push_log(&app, if trimmed.contains("ERROR") { "ERROR" } else { "INFO" }, "aria2c", trimmed, true);
                         }
                     }
                 }
@@ -1057,61 +892,20 @@ pub async fn start_aria2_download(
 
         if let Some(act) = user_action {
             if act == "pause" {
-                let _ = app.emit(
-                    "download-progress",
-                    DownloadProgressPayload {
-                        task_id: tid,
-                        status: "paused".into(),
-                        progress: -1.0,
-                        speed: "On a break".into(),
-                        eta: "--:--".into(),
-                        size_str: "".into(),
-                        file_path: None,
-                        error: None,
-                    },
-                );
+                let _ = app.emit("download-progress", DownloadProgressPayload { task_id: tid, status: "paused".into(), progress: -1.0, speed: "On a break".into(), eta: "--:--".into(), size_str: "".into(), file_path: None, error: None });
             }
             return;
         }
 
         match status {
             Ok(s) if s.success() => {
-                let file_name = url
-                    .split('?')
-                    .next()
-                    .and_then(|u| u.split('/').last())
-                    .filter(|f| !f.is_empty() && !url.starts_with("magnet:"))
-                    .map(|f| std::path::Path::new(&output_dir).join(f).to_string_lossy().to_string())
-                    .unwrap_or(output_dir);
-
-                let _ = app.emit(
-                    "download-progress",
-                    DownloadProgressPayload {
-                        task_id: tid,
-                        status: "completed".into(),
-                        progress: 100.0,
-                        speed: "".into(),
-                        eta: "00:00".into(),
-                        size_str: "".into(),
-                        file_path: Some(file_name),
-                        error: None,
-                    },
-                );
+                let file_name = url.split('?').next().and_then(|u| u.split('/').last()).filter(|f| !f.is_empty() && !url.starts_with("magnet:")).map(|f| std::path::Path::new(&output_dir).join(f).to_string_lossy().to_string()).unwrap_or(output_dir);
+                crate::push_log(&app, "INFO", "aria2c", &format!("Completed: {}", file_name), true);
+                let _ = app.emit("download-progress", DownloadProgressPayload { task_id: tid, status: "completed".into(), progress: 100.0, speed: "".into(), eta: "00:00".into(), size_str: "".into(), file_path: Some(file_name), error: None });
             }
             _ => {
-                let _ = app.emit(
-                    "download-progress",
-                    DownloadProgressPayload {
-                        task_id: tid,
-                        status: "error".into(),
-                        progress: 0.0,
-                        speed: "".into(),
-                        eta: "".into(),
-                        size_str: "".into(),
-                        file_path: None,
-                        error: Some("aria2c download interrupted or failed".into()),
-                    },
-                );
+                crate::push_log(&app, "ERROR", "aria2c", "aria2c download interrupted or failed", true);
+                let _ = app.emit("download-progress", DownloadProgressPayload { task_id: tid, status: "error".into(), progress: 0.0, speed: "".into(), eta: "".into(), size_str: "".into(), file_path: None, error: Some("aria2c download interrupted or failed".into()) });
             }
         }
     });

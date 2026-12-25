@@ -24,7 +24,7 @@
   import { untrack } from 'svelte';
   import SourceViewerPage from '$lib/components/SourceViewerPage.svelte';
   import JsonInspectorPage from '$lib/components/JsonInspectorPage.svelte';
- 
+
   import {
     FolderOpen,
     FolderSearch,
@@ -42,10 +42,35 @@
     RotateCcw,
     ListVideo,
     Link,
-    FileText
+    FileText,
+    Clock
   } from '@lucide/svelte';
 
-
+  let clipboardUrl = $state('');
+  let lastSeenClipboard = '';
+  let showHelp = $state(false);
+  let showSniffer = $state(false);
+  let showLogs = $state(false);
+  let appLogs = $state<LogEntry[]>([]);
+  let writeFileLog = $state(true);
+  let showResetConfirm = $state(false);
+  let activeSidebar = $state('search');
+  let lastView = $state('search');
+  let showSettings = $state(false);
+  let showToolsSetup = $state(false);
+  let showTools = $state(false);
+  let previewVideoId = $state<string | null>(null);
+  let previewTitle = $state('');
+  let previewUrl = $state('');
+  let showAbout = $state(false);
+  let downloadSubTab = $state<'downloading' | 'completed'>('downloading');
+  let showError = $state(false);
+  let downloadPath = $state('');
+  let searchQuery = $state('');
+  let isMultilineInput = $state(false);
+  let searchType = $state('auto');
+  let searchEngine = $state('ytsearch12');
+  let isExtracting = $state(false);
   let detectedPlaylistType = $derived.by(() => {
     const q = searchQuery.trim();
     if (!q.startsWith('http')) return '';
@@ -63,6 +88,7 @@
 
     return '';
   });
+
   let globalTip = $state<{ text: string; x: number; y: number; alignRight: boolean } | null>(null);
 
   $effect(() => {
@@ -92,7 +118,6 @@
         y: showAbove ? rect.top - 8 : rect.bottom + 8,
         alignRight
       };
-
     }
 
     function handleOut(e: MouseEvent) {
@@ -110,15 +135,69 @@
       document.removeEventListener('mouseout', handleOut, true);
     };
   });
+  const DIRECT_FILE_EXT_RE =
+    /\.(exe|msi|zip|7z|rar|tar\.gz|tar\.xz|tgz|iso|img|torrent|mp3|flac|wav|ogg|m4a|aac|pdf|epub|apk|dmg|pkg|deb|rpm|appimage|bin)(\?.*)?$/i;
 
+  function isDirectOrMagnetUrl(raw: string): boolean {
+    const clean = raw.trim();
+    if (/^magnet:\?xt=urn:/i.test(clean)) return true;
+    if (/^https?:\/\/\S+/i.test(clean) && DIRECT_FILE_EXT_RE.test(clean)) return true;
+    return false;
+  }
 
+  function buildDirectMediaItem(raw: string): MediaItem {
+    const clean = raw.trim();
+    const isMagnet = /^magnet:\?/i.test(clean);
 
-  function isDirectAria2Url(q: string): boolean {
-    const clean = q.trim();
-    if (clean.startsWith('magnet:?')) return true;
-    if (!clean.startsWith('http://') && !clean.startsWith('https://')) return false;
-    const pathOnly = clean.split('?')[0].toLowerCase();
-    return /\.(mp4|mkv|webm|avi|mov|mp3|flac|wav|m4a|zip|rar|7z|iso|exe|msi|pdf|torrent)$/.test(pathOnly);
+    let title = clean;
+    let ext = 'bin';
+    let extractor = 'Direct File';
+
+    if (isMagnet) {
+      extractor = 'Torrent (P2P)';
+      ext = 'torrent';
+      const dnMatch = clean.match(/[?&]dn=([^&]+)/i);
+      if (dnMatch && dnMatch[1]) {
+        try {
+          title = decodeURIComponent(dnMatch[1].replace(/\+/g, ' '));
+        } catch {
+          title = dnMatch[1];
+        }
+      } else {
+        const btihMatch = clean.match(/urn:btih:([a-zA-Z0-9]+)/i);
+        title = btihMatch ? `Magnet Torrent (${btihMatch[1].slice(0, 12)}...)` : 'Magnet Torrent';
+      }
+    } else {
+      try {
+        const u = new URL(clean);
+        const lastSeg = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '');
+        if (lastSeg) {
+          title = lastSeg;
+          const dotIdx = lastSeg.lastIndexOf('.');
+          if (dotIdx > 0) ext = lastSeg.slice(dotIdx + 1).toLowerCase();
+        }
+        extractor = ext === 'torrent' ? 'Torrent (P2P)' : `Direct ${ext.toUpperCase()}`;
+      } catch {}
+    }
+
+    return {
+      id: crypto.randomUUID(),
+      title,
+      uploader: isMagnet ? 'BitTorrent / aria2c' : 'Direct HTTP/HTTPS',
+      duration_str: isMagnet ? 'P2P' : ext.toUpperCase(),
+      thumbnail: '',
+      webpage_url: clean,
+      extractor,
+      formats: [
+        {
+          format_id: clean,
+          label: isMagnet ? 'Magnet P2P (aria2c)' : `${title} (${ext.toUpperCase()})`,
+          ext,
+          is_best: true,
+          has_audio: true
+        }
+      ]
+    };
   }
 
   async function checkClipboardForUrl() {
@@ -128,7 +207,7 @@
         text &&
         text !== lastSeenClipboard &&
         text !== searchQuery.trim() &&
-        (text.startsWith('http://') || text.startsWith('https://'))
+        (text.startsWith('http://') || text.startsWith('https://') || text.startsWith('magnet:?'))
       ) {
         lastSeenClipboard = text;
         clipboardUrl = text;
@@ -155,39 +234,17 @@
   let activeDownloadsCount = $derived(
     downloads.filter((d) => ['downloading', 'merging', 'queued'].includes(d.status)).length
   );
-  let clipboardUrl = $state('');
-  let lastSeenClipboard = '';
-  let showHelp = $state(false);
-  let showSniffer = $state(false);
-  let showLogs = $state(false);
-  let appLogs = $state<LogEntry[]>([]);
-  let writeFileLog = $state(true);
-  let showResetConfirm = $state(false);
-  let activeSidebar = $state('search');
-  let lastView = $state('search');
-  let showSettings = $state(false);
-  let showToolsSetup = $state(false);
-  let showTools = $state(false);
-  let previewVideoId = $state<string | null>(null);
-  let previewTitle = $state('');
-  let previewUrl = $state('');
-  let showAbout = $state(false);
-  let downloadSubTab = $state<'downloading' | 'completed'>('downloading');
-  let showError = $state(false);
-  let downloadPath = $state('');
-  let searchQuery = $state('');
-  let isMultilineInput = $state(false);
-  let searchType = $state('auto');
-  let searchEngine = $state('ytsearch12');
-  let isExtracting = $state(false);
+
   let extractError = $state('');
-    $effect(() => {
+  $effect(() => {
     if (!extractError) return;
     const timer = setTimeout(() => {
       extractError = '';
     }, 5000);
     return () => clearTimeout(timer);
   });
+
+  
   let searchResults = $state<MediaItem[]>([]);
   let selectedIds = $state<Record<string, boolean>>({});
   let chosenFormats = $state<Record<string, VideoFormatOption>>({});
@@ -328,7 +385,7 @@
         if (savedDir) downloadPath = savedDir;
 
         historyEntries = await invoke<HistoryEntry[]>('load_download_history');
-
+loadSearchHistory();
         const statuses = await invoke<
           { id: string; installed: boolean; path: string; version: string }[]
         >('check_all_tools');
@@ -578,8 +635,18 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
       extractError = String(e);
     }
   }
-      async function handleSearch() {
+  async function handleSearch() {
+    rememberSearch(searchQuery);
     if (!searchQuery.trim() || isExtracting) return;
+
+    const trimmedQuery = searchQuery.trim();
+    if (isDirectOrMagnetUrl(trimmedQuery)) {
+      const directItem = buildDirectMediaItem(trimmedQuery);
+      selectedIds = { ...selectedIds, [directItem.id]: false };
+      searchResults = [directItem, ...searchResults];
+      searchQuery = '';
+      return;
+    }
 
     const detectedUrls = extractUrlsFromText(searchQuery);
     if (detectedUrls.length > 1 || (detectedUrls.length === 1 && detectedUrls[0] !== searchQuery.trim())) {
@@ -588,51 +655,14 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
       return;
     }
 
-    if (isDirectAria2Url(searchQuery)) {
-      const rawUrl = searchQuery.trim();
-      const fileName = rawUrl.startsWith('magnet:?')
-        ? 'Magnet Torrent Download'
-        : decodeURIComponent(rawUrl.split('?')[0].split('/').pop() || 'Direct File');
-
-      const task: DownloadTask = {
-        taskId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        title: fileName,
-        url: rawUrl,
-        thumbnail: 'aria2c-file',
-        formatId: 'aria2c',
-        formatLabel: 'ARIA2C (16x)',
-        status: 'downloading',
-        progress: 0,
-        speed: t('dl.starting'),
-        eta: '--:--',
-        sizeStr: ''
-      };
-
-      downloads = [task, ...downloads];
-      activeSidebar = 'downloads';
-      downloadSubTab = 'downloading';
-      searchQuery = '';
-
-      invoke('start_aria2_download', {
-        taskId: task.taskId,
-        url: task.url,
-        outputDir: downloadPath
-      }).catch((err) => {
-        downloads = downloads.map((d) =>
-          d.taskId === task.taskId ? { ...d, status: 'error', error: String(err) } : d
-        );
-      });
-      return;
-    }
-
     isExtracting = true;
     extractError = '';
 
     try {
-const items = await invoke<MediaItem[]>('extract_media_info', {
-  query: searchQuery,
-  engine: searchEngine
-});
+      const items = await invoke<MediaItem[]>('extract_media_info', {
+        query: searchQuery,
+        engine: searchEngine
+      });
       const uniqueItems = items.filter(
         (it, idx, arr) => arr.findIndex((x) => x.id === it.id) === idx
       );
@@ -677,6 +707,7 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
       isExtracting = false;
     }
   }
+
   function exploreSavedUrl(url: string) {
     searchQuery = url;
     searchType = 'playlist';
@@ -1003,18 +1034,71 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
       activeSidebar = id;
     }
   }
+    onMount(async () => {
+    try {
+      const raw = await invoke<string>('read_log_file');
+      if (raw && appLogs.length === 0) {
+        appLogs = raw
+          .split('\n')
+          .filter(Boolean)
+          .slice(-400)
+          .map((line) => {
+            const m = line.match(/^(\S+)\s+\[(\w+)\]\s+([^:]+):\s*(.*)$/);
+            return m
+              ? { ts: m[1], level: m[2], source: m[3], message: m[4] }
+              : { ts: '', level: 'INFO', source: 'app', message: line };
+          });
+      }
+    } catch {}
+  });
+  const SEARCH_HIST_KEY = 'dvm_search_history_v1';
+  let searchHistory = $state<string[]>([]);
+  let showSearchHistory = $state(false);
+
+  let filteredSearchHistory = $derived.by(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return searchHistory;
+    return searchHistory.filter((item) => item.toLowerCase().includes(q) && item.toLowerCase() !== q);
+  });
+
+  function loadSearchHistory() {
+    try {
+      const raw = localStorage.getItem(SEARCH_HIST_KEY);
+      if (raw) searchHistory = JSON.parse(raw);
+    } catch {}
+  }
+
+  function rememberSearch(term: string) {
+    const clean = term.trim();
+    if (!clean) return;
+    const updated = [clean, ...searchHistory.filter((item) => item.toLowerCase() !== clean.toLowerCase())].slice(0, 20);
+    searchHistory = updated;
+    try {
+      localStorage.setItem(SEARCH_HIST_KEY, JSON.stringify(updated));
+    } catch {}
+  }
+
+  function removeSearchHistoryItem(term: string) {
+    searchHistory = searchHistory.filter((item) => item !== term);
+    try {
+      localStorage.setItem(SEARCH_HIST_KEY, JSON.stringify(searchHistory));
+    } catch {}
+  }
+
+
 </script>
 
 <div class="app-shell">
   <TitleBar />
   <div class="main-body">
-    <Sidebar
-      activeTab={activeSidebar}
-      onSelect={handleSidebarSelect}
-      {activeDownloadsCount}
-      queuedCount={downloads.filter((d) => d.status === 'queued' || d.status === 'paused').length}
-      historyCount={historyEntries.length}
-    />
+<Sidebar
+  activeTab={activeSidebar}
+  onSelect={handleSidebarSelect}
+  activeDownloadsCount={activeDownloads.length}
+  historyCount={historyEntries.length}
+  logsCount={appLogs.length}
+/>
+
 
     <main class="workspace">
       {#if activeSidebar === 'search'}
@@ -1040,21 +1124,68 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
                   }}
                   placeholder=" "
                 ></textarea>
+                <label for="main-search-input" class="floating-label">
+                  {t('search.placeholder')}
+                </label>
               {:else}
-			<input
-			  id="main-search-input"
-			  type="text"
-			  autocomplete="off"
-			  spellcheck="false"
-			  bind:value={searchQuery}
-			  onkeydown={(e) => e.key === 'Enter' && handleSearch()}
-			  placeholder=" "
-			/>
+                <input
+                  id="main-search-input"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  bind:value={searchQuery}
+                  onfocus={() => (showSearchHistory = true)}
+                  onclick={() => (showSearchHistory = true)}
+                  oninput={() => (showSearchHistory = true)}
+                  onblur={() => setTimeout(() => (showSearchHistory = false), 180)}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') {
+                      showSearchHistory = false;
+                      handleSearch();
+                    } else if (e.key === 'Escape') {
+                      showSearchHistory = false;
+                    }
+                  }}
+                  placeholder=" "
+                />
+                <label for="main-search-input" class="floating-label">
+                  {t('search.placeholder')}
+                </label>
+
+                {#if showSearchHistory && filteredSearchHistory.length > 0}
+                  <div class="search-history-dropdown">
+                    {#each filteredSearchHistory as term (term)}
+                      <!-- svelte-ignore a11y_no_static_element_interactions -->
+                      <div
+                        class="search-hist-item"
+                        onmousedown={() => {
+                          searchQuery = term;
+                          showSearchHistory = false;
+                          handleSearch();
+                        }}
+                      >
+                        <Clock size={12} />
+                        <span class="search-hist-txt">{term}</span>
+                        <button
+                          type="button"
+                          class="search-hist-del"
+                          onmousedown={(e) => {
+                            e.stopPropagation();
+                            removeSearchHistoryItem(term);
+                          }}
+                          title="Rimuovi"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    {/each}
+                  </div>
+                {/if}
               {/if}
-              <label for="main-search-input" class="floating-label">
-                {t('search.placeholder')}
-              </label>
             </div>
+
+
+
             {#if searchQuery}
               {#if detectedPlaylistType}
                 <span class="playlist-pill" title={t('search.playlist_detected')}>
@@ -1379,7 +1510,6 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
   <SnifferModal bind:open={showSniffer} onDownloadStream={handleDownloadSniffedStream} />
   <SettingsModal bind:open={showSettings} onOpenTools={() => (showTools = true)} />
   <YtdlpHelpModal bind:open={showHelp} />
-  <LogsModal bind:open={showLogs} bind:logs={appLogs} bind:writeFileLog />
   <ToolsSetupModal bind:open={showToolsSetup} bind:tools={binaryTools} />
   <YoutubePreviewModal bind:videoId={previewVideoId} title={previewTitle} url={previewUrl} />
 
@@ -1394,6 +1524,9 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
     </div>
   {/if}
 </div>
+
+<LogsModal bind:open={showLogs} bind:logs={appLogs} bind:writeFileLog />
+
 
 {#if showResetConfirm}
   <!-- svelte-ignore a11y_click_events_have_key_events -->

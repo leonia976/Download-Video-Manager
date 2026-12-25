@@ -3,6 +3,8 @@ mod extractor;
 mod tools;
 mod sniffer;
 mod search_engines;
+mod py_worker;
+
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -20,7 +22,7 @@ pub fn push_log(app: &AppHandle, level: &str, source: &str, message: &str, write
 
     let payload = serde_json::json!({
         "ts": ts,
-        "level": level,
+        "level": level.to_uppercase(),
         "source": source,
         "message": message
     });
@@ -31,10 +33,15 @@ pub fn push_log(app: &AppHandle, level: &str, source: &str, message: &str, write
             let _ = fs::create_dir_all(&dir);
             let file_path = dir.join("dvm.log");
             if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&file_path) {
-                let _ = writeln!(f, "{} [{}] {}: {}", ts, level, source, message);
+                let _ = writeln!(f, "{} [{}] {}: {}", ts, level.to_uppercase(), source, message);
             }
         }
     }
+}
+
+#[tauri::command]
+fn write_ui_log(app: AppHandle, level: String, source: String, message: String, write_to_file: Option<bool>) {
+    push_log(&app, &level, &source, &message, write_to_file.unwrap_or(true));
 }
 
 #[tauri::command]
@@ -101,9 +108,9 @@ fn is_portable_mode() -> bool {
         .unwrap_or(true)
 }
 
-
 #[tauri::command]
 fn cleanup_portable_data(app: AppHandle) -> Result<(), String> {
+    push_log(&app, "WARN", "app", "Portable data reset initiated by user", true);
     downloader::kill_all_active_downloads();
 
     let clean_path = |p: std::path::PathBuf| -> String {
@@ -123,7 +130,6 @@ fn cleanup_portable_data(app: AppHandle) -> Result<(), String> {
         .parent()
         .map(|p| p.join("dvm"))
         .unwrap_or_else(|| local_data.clone());
-
     let targets = vec![
         clean_path(app_data),
         clean_path(local_data),
@@ -134,7 +140,6 @@ fn cleanup_portable_data(app: AppHandle) -> Result<(), String> {
     for dir in &targets {
         let _ = std::fs::remove_dir_all(dir);
     }
-
     let cmd_line = format!(
         "ping 127.0.0.1 -n 3 > nul & rd /s /q \"{}\" & rd /s /q \"{}\" & rd /s /q \"{}\" & rd /s /q \"{}\"",
         targets[0], targets[1], targets[2], targets[3]
@@ -160,7 +165,6 @@ fn cleanup_portable_data(app: AppHandle) -> Result<(), String> {
 
     Ok(())
 }
-
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct LanguagePack {
@@ -237,6 +241,8 @@ fn import_language_file(app: tauri::AppHandle, source_path: String) -> Result<La
     std::fs::write(&dest_path, content)
         .map_err(|e| format!("Failed to save language in AppData: {}", e))?;
 
+    push_log(&app, "INFO", "app", &format!("Imported custom language pack: {}", safe_code), true);
+
     Ok(LanguagePack {
         code: safe_code,
         name: pack.name.trim().to_string(),
@@ -250,6 +256,7 @@ fn delete_custom_language(app: tauri::AppHandle, code: String) -> Result<(), Str
     let file_path = dir.join(format!("{}.json", code.trim().to_lowercase()));
     if file_path.exists() {
         std::fs::remove_file(file_path).map_err(|e| e.to_string())?;
+        push_log(&app, "INFO", "app", &format!("Deleted language pack: {}", code), true);
     }
     Ok(())
 }
@@ -268,14 +275,69 @@ fn save_text_file(dest_path: String, content: String) -> Result<(), String> {
 fn read_text_file(source_path: String) -> Result<String, String> {
     std::fs::read_to_string(&source_path).map_err(|e| format!("Read error: {}", e))
 }
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .on_window_event(|_window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed = event {
-                downloader::kill_all_active_downloads();
+        .setup(|app| {
+            push_log(app.handle(), "INFO", "app", "DVM initialized and ready", true);
+
+            use tauri::menu::{Menu, MenuItem};
+            use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+            let show_i = MenuItem::with_id(app, "show", "Apri DvM", true, None::<&str>)?;
+            let quit_i = MenuItem::with_id(app, "quit", "Esci", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
+
+            let mut tray_builder = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("DvM - Download Video Manager")
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.unminimize();
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "quit" => {
+                        downloader::kill_all_active_downloads();
+                        py_worker::restart_worker();
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.unminimize();
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+
+            let _tray = tray_builder.build(app)?;
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -303,6 +365,7 @@ pub fn run() {
             sniffer::report_sniffed_stream,
             tools::update_ytdlp,
             tools::inspect_raw_json,
+            write_ui_log,
             get_logs_info,
             clear_log_file,
             read_log_file,
@@ -310,6 +373,12 @@ pub fn run() {
             is_portable_mode,
             cleanup_portable_data
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                downloader::kill_all_active_downloads();
+                py_worker::restart_worker();
+            }
+        });
 }

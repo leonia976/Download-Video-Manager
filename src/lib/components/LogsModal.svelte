@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
-  import { X, Search, Trash2, FolderOpen, ChevronDown } from '@lucide/svelte';
+  import { X, Search, Trash2, FolderOpen, ChevronDown, Copy, Check } from '@lucide/svelte';
   import { t } from '$lib/i18n.svelte';
 
   export interface LogEntry {
@@ -30,20 +31,34 @@
   let originStyle = $state('0px 100%');
   let isLive = $state(true);
   let consoleEl = $state<HTMLDivElement | null>(null);
+  let copiedIdx = $state<number | null>(null);
 
   const levels = ['ALL', 'ERROR', 'WARN', 'INFO', 'DEBUG'];
 
   let errCount = $derived(logs.filter((l) => l.level.toUpperCase() === 'ERROR').length);
   let warnCount = $derived(logs.filter((l) => l.level.toUpperCase() === 'WARN').length);
 
-   let availableSources = $derived.by(() => {
-    const set = new Set<string>(['yt-dlp', 'downloader', 'extractor']);
+  let availableSources = $derived.by(() => {
+    const set = new Set<string>([
+      'app',
+      'py-worker',
+      'yt-dlp',
+      'aria2c',
+      'downloader',
+      'extractor',
+      'torrent',
+      'archive',
+      'github',
+      'podcast',
+      'sniffer',
+      'tools',
+      'queue'
+    ]);
     for (const l of logs) {
       if (l.source) set.add(l.source.trim());
     }
     return Array.from(set);
   });
-
 
   async function refreshLogInfo() {
     try {
@@ -56,6 +71,7 @@
         const parsed: LogEntry[] = raw
           .split('\n')
           .filter(Boolean)
+          .slice(-400)
           .map((line) => {
             const m = line.match(/^(\S+)\s+\[(\w+)\]\s+([^:]+):\s*(.*)$/);
             return m
@@ -71,7 +87,9 @@
     if (open) {
       isClosing = false;
       sourceMenuOpen = false;
-      refreshLogInfo();
+      untrack(() => {
+        refreshLogInfo();
+      });
       const btn = document.getElementById('nav-btn-logs');
       if (btn) {
         const r = btn.getBoundingClientRect();
@@ -99,11 +117,25 @@
     })
   );
 
+  let visibleLogs = $derived(filteredLogs.slice(-300));
+
   $effect(() => {
-    if (open && isLive && consoleEl && filteredLogs.length > 0) {
-      consoleEl.scrollTop = consoleEl.scrollHeight;
+    const len = visibleLogs.length;
+    if (open && isLive && consoleEl && len > 0) {
+      requestAnimationFrame(() => {
+        if (consoleEl) consoleEl.scrollTop = consoleEl.scrollHeight;
+      });
     }
   });
+
+  async function copyLogRow(entry: LogEntry, idx: number) {
+    const fullLine = `${entry.ts} [${entry.level.toUpperCase()}] [${entry.source}] ${entry.message}`;
+    await navigator.clipboard.writeText(fullLine).catch(() => {});
+    copiedIdx = idx;
+    setTimeout(() => {
+      if (copiedIdx === idx) copiedIdx = null;
+    }, 1400);
+  }
 
   function closeModal() {
     if (isClosing) return;
@@ -112,7 +144,7 @@
     setTimeout(() => {
       isClosing = false;
       open = false;
-    }, 430);
+    }, 220);
   }
 
   async function openLogFolder() {
@@ -129,7 +161,6 @@
     await refreshLogInfo();
   }
 </script>
-
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -240,16 +271,38 @@
       </div>
 
       <div class="console" bind:this={consoleEl}>
-        {#if filteredLogs.length === 0}
+        {#if visibleLogs.length === 0}
           <div class="empty">{t('logs.empty')}</div>
         {:else}
-          {#each filteredLogs as entry, i (i)}
+          {#each visibleLogs as entry, i (i)}
             {@const lvl = entry.level.toUpperCase()}
-            <div class="log-row" class:row-err={lvl === 'ERROR'} class:row-warn={lvl === 'WARN'}>
+            <div
+              class="log-row"
+              class:row-err={lvl === 'ERROR'}
+              class:row-warn={lvl === 'WARN'}
+              onclick={() => copyLogRow(entry, i)}
+              title="Clicca per copiare questa riga"
+            >
               <span class="ts">{entry.ts}</span>
               <span class="lvl {lvl.toLowerCase()}">{lvl}</span>
               <span class="src">[{entry.source}]</span>
               <span class="msg">{entry.message}</span>
+              <button
+                type="button"
+                class="row-copy-btn"
+                class:copied={copiedIdx === i}
+                onclick={(e) => {
+                  e.stopPropagation();
+                  copyLogRow(entry, i);
+                }}
+                title="Copia riga"
+              >
+                {#if copiedIdx === i}
+                  <Check size={13} />
+                {:else}
+                  <Copy size={13} />
+                {/if}
+              </button>
             </div>
           {/each}
         {/if}

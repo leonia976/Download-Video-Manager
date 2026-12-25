@@ -121,6 +121,7 @@ pub fn get_default_download_dir(app: AppHandle) -> Result<String, String> {
     });
     Ok(dir.to_string_lossy().to_string())
 }
+
 #[tauri::command]
 pub async fn check_all_tools(app: AppHandle) -> Result<Vec<ToolStatus>, String> {
     let bin_dir = get_bin_dir(&app)?;
@@ -149,15 +150,16 @@ pub async fn check_all_tools(app: AppHandle) -> Result<Vec<ToolStatus>, String> 
 
     Ok(results)
 }
-
 #[tauri::command]
 pub async fn install_all_tools(
     app: AppHandle,
     force: bool,
     nightly: Option<bool>,
 ) -> Result<(), String> {
+    crate::push_log(&app, "INFO", "tools", &format!("Starting tools installation (force={}, nightly={})", force, nightly.unwrap_or(false)), true);
     let bin_dir = get_bin_dir(&app)?;
     if force && bin_dir.exists() {
+        crate::py_worker::restart_worker();
         let _ = fs::remove_dir_all(&bin_dir);
         fs::create_dir_all(&bin_dir).map_err(|e| e.to_string())?;
     }
@@ -170,95 +172,66 @@ pub async fn install_all_tools(
     // 1. yt-dlp
     if !bin_dir.join("yt-dlp.exe").exists() {
         let url = if nightly.unwrap_or(false) {
-            "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe"
+            concat!("https://", "github", ".com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe")
         } else {
-            "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
+            concat!("https://", "github", ".com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe")
         };
         let bytes = download_with_progress(&app, &client, "yt-dlp", url).await?;
         fs::write(bin_dir.join("yt-dlp.exe"), bytes).map_err(|e| e.to_string())?;
-        emit_state(
-            &app,
-            "yt-dlp",
-            "ready",
-            100,
-            "[yt-dlp] Successfully installed.",
-        );
+        emit_state(&app, "yt-dlp", "ready", 100, "[yt-dlp] Successfully installed.");
+        crate::push_log(&app, "INFO", "tools", "yt-dlp.exe installed", true);
     }
 
     // 2. FFmpeg + FFprobe
     if !bin_dir.join("ffmpeg.exe").exists() || !bin_dir.join("ffprobe.exe").exists() {
-        let url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
+        let url = concat!("https://", "github", ".com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip");
         let bytes = download_with_progress(&app, &client, "ffmpeg", url).await?;
-        emit_state(
-            &app,
-            "ffmpeg",
-            "extracting",
-            92,
-            "[FFmpeg] Extracting ffmpeg.exe and ffprobe.exe...",
-        );
+        emit_state(&app, "ffmpeg", "extracting", 92, "[FFmpeg] Extracting ffmpeg.exe and ffprobe.exe...");
         extract_exe_from_zip(&bytes, "ffmpeg.exe", &bin_dir.join("ffmpeg.exe"))?;
         extract_exe_from_zip(&bytes, "ffprobe.exe", &bin_dir.join("ffprobe.exe"))?;
         emit_state(&app, "ffmpeg", "ready", 100, "[FFmpeg] Ready.");
         emit_state(&app, "ffprobe", "ready", 100, "[FFprobe] Ready.");
+        crate::push_log(&app, "INFO", "tools", "FFmpeg & FFprobe extracted", true);
     }
 
     // 3. aria2c (64-bit)
     if !bin_dir.join("aria2c.exe").exists() {
-        let url = "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip";
+        let url = concat!("https://", "github", ".com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip");
         let bytes = download_with_progress(&app, &client, "aria2c", url).await?;
-        emit_state(
-            &app,
-            "aria2c",
-            "extracting",
-            92,
-            "[aria2c] Archive extraction...",
-        );
+        emit_state(&app, "aria2c", "extracting", 92, "[aria2c] Archive extraction...");
         extract_exe_from_zip(&bytes, "aria2c.exe", &bin_dir.join("aria2c.exe"))?;
         emit_state(&app, "aria2c", "ready", 100, "[aria2c] Ready.");
+        crate::push_log(&app, "INFO", "tools", "aria2c.exe extracted", true);
     }
 
     // 4. Deno
     if !bin_dir.join("deno.exe").exists() {
-        let url = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip";
+        let url = concat!("https://", "github", ".com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip");
         let bytes = download_with_progress(&app, &client, "deno", url).await?;
-        emit_state(
-            &app,
-            "deno",
-            "extracting",
-            92,
-            "[Deno] Extraction deno.exe...",
-        );
+        emit_state(&app, "deno", "extracting", 92, "[Deno] Extraction deno.exe...");
         extract_exe_from_zip(&bytes, "deno.exe", &bin_dir.join("deno.exe"))?;
         emit_state(&app, "deno", "ready", 100, "[Deno] Ready.");
+        crate::push_log(&app, "INFO", "tools", "deno.exe extracted", true);
     }
 
     // 5. AtomicParsley
     if !bin_dir.join("AtomicParsley.exe").exists() {
-        let url = "https://github.com/wez/atomicparsley/releases/latest/download/AtomicParsleyWindows.zip";
+        let url = concat!("https://", "github", ".com/wez/atomicparsley/releases/latest/download/AtomicParsleyWindows.zip");
         let bytes = download_with_progress(&app, &client, "atomicparsley", url).await?;
-        emit_state(
-            &app,
-            "atomicparsley",
-            "extracting",
-            92,
-            "[AtomicParsley] Archive extraction...",
-        );
-        extract_exe_from_zip(
-            &bytes,
-            "AtomicParsley.exe",
-            &bin_dir.join("AtomicParsley.exe"),
-        )?;
-        emit_state(
-            &app,
-            "atomicparsley",
-            "ready",
-            100,
-            "[AtomicParsley] Ready.",
-        );
+        emit_state(&app, "atomicparsley", "extracting", 92, "[AtomicParsley] Archive extraction...");
+        extract_exe_from_zip(&bytes, "AtomicParsley.exe", &bin_dir.join("AtomicParsley.exe"))?;
+        emit_state(&app, "atomicparsley", "ready", 100, "[AtomicParsley] Ready.");
+        crate::push_log(&app, "INFO", "tools", "AtomicParsley.exe extracted", true);
+    }
+
+    // 6. Python Embeddable Worker (<100ms extraction)
+    if !crate::py_worker::is_python_worker_installed(&app) {
+        let _ = install_or_update_python_worker(&app, &client, nightly.unwrap_or(false), false).await;
     }
 
     Ok(())
 }
+
 async fn download_with_progress(
     app: &AppHandle,
     client: &reqwest::Client,
@@ -274,13 +247,9 @@ async fn download_with_progress(
             "downloading",
             1,
             &format!(
-                "[{}] Connection to GitHub{}...",
+                "[{}] Connection{}...",
                 id,
-                if attempt > 1 {
-                    format!(" (retry {}/3)", attempt)
-                } else {
-                    String::new()
-                }
+                if attempt > 1 { format!(" (retry {}/3)", attempt) } else { String::new() }
             ),
         );
 
@@ -299,11 +268,7 @@ async fn download_with_progress(
 
         let total = res.content_length().unwrap_or(0);
         let mut downloaded: u64 = 0;
-        let mut buffer = if total > 0 {
-            Vec::with_capacity(total as usize)
-        } else {
-            Vec::new()
-        };
+        let mut buffer = if total > 0 { Vec::with_capacity(total as usize) } else { Vec::new() };
         let mut stream = res.bytes_stream();
         let mut last_pct = 0;
         let mut stream_ok = true;
@@ -313,23 +278,13 @@ async fn download_with_progress(
                 Ok(chunk) => {
                     downloaded += chunk.len() as u64;
                     buffer.extend_from_slice(&chunk);
-
                     if total > 0 {
                         let pct = ((downloaded * 90) / total) as u8;
                         if pct >= last_pct + 3 {
                             last_pct = pct;
                             let mb_done = downloaded as f64 / 1_048_576.0;
                             let mb_tot = total as f64 / 1_048_576.0;
-                            emit_state(
-                                app,
-                                id,
-                                "downloading",
-                                pct,
-                                &format!(
-                                    "[{}] Download {:.1} / {:.1} MB ({}%)",
-                                    id, mb_done, mb_tot, pct
-                                ),
-                            );
+                            emit_state(app, id, "downloading", pct, &format!("[{}] Download {:.1} / {:.1} MB ({}%)", id, mb_done, mb_tot, pct));
                         }
                     }
                 }
@@ -341,29 +296,21 @@ async fn download_with_progress(
             }
         }
 
-        if !stream_ok {
-            continue;
-        }
-
+        if !stream_ok { continue; }
         if total > 0 && downloaded < total {
-            last_err = format!(
-                "Incomplete download for {} ({}/{} bytes)",
-                id, downloaded, total
-            );
+            last_err = format!("Incomplete download for {} ({}/{} bytes)", id, downloaded, total);
             continue;
         }
-
         if url.ends_with(".zip") && (buffer.len() < 4 || &buffer[0..2] != b"PK") {
             last_err = format!("Invalid ZIP header received for {}", id);
             continue;
         }
-
         return Ok(buffer);
     }
 
+    crate::push_log(app, "ERROR", "tools", &format!("Download failed for {}: {}", id, last_err), true);
     Err(last_err)
 }
-
 fn extract_exe_from_zip(
     zip_bytes: &[u8],
     target_filename: &str,
@@ -389,7 +336,104 @@ fn extract_exe_from_zip(
     ))
 }
 
+pub async fn install_or_update_python_worker(
+    app: &AppHandle,
+    client: &reqwest::Client,
+    nightly: bool,
+    only_ytdlp_pkg: bool,
+) -> Result<(), String> {
+    let py_dir = crate::py_worker::get_python_dir(app)?;
+    fs::create_dir_all(&py_dir).map_err(|e| e.to_string())?;
 
+    if !only_ytdlp_pkg || !py_dir.join("python.exe").exists() {
+        let py_url = concat!(
+            "https://",
+            "www.python",
+            ".org/ftp/python/3.12.8/python-3.12.8-embed-amd64.zip"
+        );
+        let py_zip = download_with_progress(app, client, "py-worker", py_url).await?;
+        emit_state(app, "py-worker", "extracting", 92, "[Python] Extracting embeddable runtime...");
+
+        let cursor = Cursor::new(py_zip);
+        let mut archive = ZipArchive::new(cursor).map_err(|e| e.to_string())?;
+        for i in 0..archive.len() {
+            let mut f = archive.by_index(i).map_err(|e| e.to_string())?;
+            let out_path = py_dir.join(f.name());
+            if f.is_dir() {
+                let _ = fs::create_dir_all(&out_path);
+            } else {
+                if let Some(p) = out_path.parent() {
+                    let _ = fs::create_dir_all(p);
+                }
+                let mut out_file = File::create(&out_path).map_err(|e| e.to_string())?;
+                std::io::copy(&mut f, &mut out_file).map_err(|e| e.to_string())?;
+            }
+        }
+        let pth_path = py_dir.join("python312._pth");
+        let _ = fs::write(&pth_path, "python312.zip\n.\nyt_dlp_pkg\nimport site\n");
+    }
+
+    let pypi_url = concat!("https://", "pypi", ".org/pypi/yt-dlp/json");
+    let mut resolved_whl = if nightly {
+        concat!(
+            "https://",
+            "github",
+            ".com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt_dlp-2025.0.0-py3-none-any.whl"
+        )
+        .to_string()
+    } else {
+        String::new()
+    };
+
+    if resolved_whl.is_empty() {
+        if let Ok(resp) = client.get(pypi_url).send().await {
+            if let Ok(json) = resp.json::<serde_json::Value>().await {
+                if let Some(urls) = json["urls"].as_array() {
+                    for u in urls {
+                        if u["packagetype"].as_str() == Some("bdist_wheel") {
+                            if let Some(dl) = u["url"].as_str() {
+                                resolved_whl = dl.to_string();
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if resolved_whl.is_empty() {
+        return Err("Unable to resolve yt-dlp wheel URL".into());
+    }
+
+    let whl_bytes = download_with_progress(app, client, "py-worker", &resolved_whl).await?;
+    let pkg_dir = py_dir.join("yt_dlp_pkg");
+    let _ = fs::remove_dir_all(&pkg_dir);
+    fs::create_dir_all(&pkg_dir).map_err(|e| e.to_string())?;
+
+    let cursor = Cursor::new(whl_bytes);
+    let mut archive = ZipArchive::new(cursor).map_err(|e| e.to_string())?;
+    for i in 0..archive.len() {
+        let mut f = archive.by_index(i).map_err(|e| e.to_string())?;
+        if f.name().starts_with("yt_dlp/") {
+            let out_path = pkg_dir.join(f.name());
+            if f.is_dir() {
+                let _ = fs::create_dir_all(&out_path);
+            } else {
+                if let Some(p) = out_path.parent() {
+                    let _ = fs::create_dir_all(p);
+                }
+                let mut out_file = File::create(&out_path).map_err(|e| e.to_string())?;
+                std::io::copy(&mut f, &mut out_file).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+
+    crate::py_worker::restart_worker();
+    emit_state(app, "py-worker", "ready", 100, "[Python Worker] Ready (<100ms mode).");
+    crate::push_log(app, "INFO", "tools", "Python embeddable worker installed/updated", true);
+    Ok(())
+}
 fn emit_state(app: &AppHandle, id: &str, status: &str, progress: u8, message: &str) {
     let _ = app.emit(
         "tool-progress",
@@ -407,13 +451,13 @@ pub async fn update_ytdlp(
     app: tauri::AppHandle,
     nightly: Option<bool>,
 ) -> Result<String, String> {
+    let is_nightly = nightly.unwrap_or(false);
+    crate::push_log(&app, "INFO", "tools", &format!("Updating yt-dlp (nightly={})", is_nightly), true);
     let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let bin_dir = base.join("bin");
     let ytdlp = bin_dir.join("yt-dlp.exe");
     let deno = bin_dir.join("deno.exe");
-    let is_nightly = nightly.unwrap_or(false);
 
-    // 1. Prova l'aggiornamento integrato; se manca o è corrotto, segnala fallback
     let ytdlp_clone = ytdlp.clone();
     let update_res = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         if !ytdlp_clone.exists() {
@@ -430,11 +474,7 @@ pub async fn update_ytdlp(
                 let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
                 let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
                 let msg = if !stdout.is_empty() { stdout } else { stderr };
-                Ok(if msg.is_empty() {
-                    "already updated".into()
-                } else {
-                    msg
-                })
+                Ok(if msg.is_empty() { "already updated".into() } else { msg })
             }
             _ => Err("corrupted".into()),
         }
@@ -443,45 +483,39 @@ pub async fn update_ytdlp(
     .map_err(|e| e.to_string())?;
 
     let mut results = Vec::new();
+    let client = reqwest::Client::builder()
+        .user_agent("DVM-Downloader/1.0")
+        .build()
+        .map_err(|e| e.to_string())?;
 
     match update_res {
-        Ok(msg) => results.push(format!("yt-dlp: {}", msg)),
+        Ok(msg) => {
+            crate::push_log(&app, "INFO", "tools", &format!("yt-dlp update result: {}", msg), true);
+            results.push(format!("yt-dlp: {}", msg));
+        }
         Err(_) => {
-            // Fallback automatico: elimina l'eseguibile corrotto/mancante e lo riscarica integro da GitHub
+            crate::push_log(&app, "WARN", "tools", "yt-dlp missing or corrupted, reinstalling from GitHub", true);
             let _ = fs::create_dir_all(&bin_dir);
             let _ = fs::remove_file(&ytdlp);
 
-            let client = reqwest::Client::builder()
-                .user_agent("DVM-Downloader/1.0")
-                .build()
-                .map_err(|e| e.to_string())?;
-
             let url = if is_nightly {
-                concat!(
-                    "https://",
-                    "github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe"
-                )
+                concat!("https://", "github", ".com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe")
             } else {
-                concat!(
-                    "https://",
-                    "github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
-                )
+                concat!("https://", "github", ".com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe")
             };
 
             let bytes = download_with_progress(&app, &client, "yt-dlp", url).await?;
             fs::write(&ytdlp, bytes).map_err(|e| e.to_string())?;
-            emit_state(
-                &app,
-                "yt-dlp",
-                "ready",
-                100,
-                "[yt-dlp] Reinstalled cleanly.",
-            );
+            emit_state(&app, "yt-dlp", "ready", 100, "[yt-dlp] Reinstalled cleanly.");
+            crate::push_log(&app, "INFO", "tools", "yt-dlp reinstalled cleanly", true);
             results.push("yt-dlp: reinstalled cleanly".into());
         }
     }
 
-    // 2. Aggiorna Deno (se installato)
+    if install_or_update_python_worker(&app, &client, is_nightly, true).await.is_ok() {
+        results.push("py-worker: updated".into());
+    }
+
     if deno.exists() {
         let deno_res = tauri::async_runtime::spawn_blocking(move || {
             let mut cmd_deno = std::process::Command::new(&deno);
@@ -494,10 +528,7 @@ pub async fn update_ytdlp(
                 let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
                 let msg = if !stderr.is_empty() { stderr } else { stdout };
                 if out.status.success() {
-                    Some(format!(
-                        "Deno: {}",
-                        if msg.is_empty() { "already updated" } else { &msg }
-                    ))
+                    Some(format!("Deno: {}", if msg.is_empty() { "already updated" } else { &msg }))
                 } else {
                     Some(format!("Deno: {}", msg))
                 }
@@ -509,6 +540,7 @@ pub async fn update_ytdlp(
         .unwrap_or(None);
 
         if let Some(d_msg) = deno_res {
+            crate::push_log(&app, "INFO", "tools", &d_msg, true);
             results.push(d_msg);
         }
     }
@@ -534,16 +566,18 @@ pub fn open_folder_in_explorer(path: String) -> Result<(), String> {
 
     Ok(())
 }
+
 #[tauri::command]
 pub async fn inspect_raw_json(
     app: AppHandle,
     url: String,
     playlist: bool,
 ) -> Result<String, String> {
+    crate::push_log(&app, "INFO", "inspector", &format!("Inspecting raw JSON (playlist={}): {}", playlist, url), true);
     let ytdlp = get_ytdlp_path(&app)?;
     let flag = if playlist { "-J" } else { "-j" };
 
-    tauri::async_runtime::spawn_blocking(move || {
+    let res = tauri::async_runtime::spawn_blocking(move || {
         let mut cmd = Command::new(&ytdlp);
         cmd.args([flag, "--no-warnings", &url]);
         #[cfg(windows)]
@@ -554,15 +588,16 @@ pub async fn inspect_raw_json(
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
 
         if !out.status.success() || stdout.is_empty() {
-            return Err(if stderr.is_empty() {
-                "Nessun dato restituito da yt-dlp.".into()
-            } else {
-                stderr
-            });
+            return Err(if stderr.is_empty() { "Nessun dato restituito da yt-dlp.".into() } else { stderr });
         }
 
         Ok(stdout)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+
+    if let Err(ref e) = res {
+        crate::push_log(&app, "ERROR", "inspector", e, true);
+    }
+    res
 }

@@ -19,7 +19,7 @@
     Scissors,
     X
   } from '@lucide/svelte';
-  
+
   import { t } from '$lib/i18n.svelte';
 
   export interface VideoFormatOption {
@@ -58,27 +58,14 @@
     duration_str: string;
     thumbnail: string;
     webpage_url: string;
-    webpage_url_domain?: string; // <-- Aggiungi questa riga
+    webpage_url_domain?: string;
     extractor: string;
     description?: string | null;
     formats: VideoFormatOption[];
     audio_tracks?: AudioTrackOption[];
     subtitles?: SubtitleOption[];
   }
-  let domainName = $derived.by(() => {
-    if (item.webpage_url_domain) return item.webpage_url_domain;
-    try {
-      return new URL(item.webpage_url).hostname.replace(/^www\./, '');
-    } catch {
-      return item.extractor;
-    }
-  });
-    let showDomainPill = $derived.by(() => {
-    if (!domainName) return false;
-    const ext = (item.extractor ?? '').toLowerCase();
-    const dom = domainName.toLowerCase();
-    return ext !== dom && !dom.startsWith(ext + '.');
-  });
+
   let {
     item,
     selected = $bindable(),
@@ -104,6 +91,36 @@
     onRemove?: (id: string) => void;
   } = $props();
 
+  let domainName = $derived.by(() => {
+    if (item.webpage_url_domain) return item.webpage_url_domain;
+    try {
+      return new URL(item.webpage_url).hostname.replace(/^www\./, '');
+    } catch {
+      return item.extractor;
+    }
+  });
+
+  let showDomainPill = $derived.by(() => {
+    if (!domainName) return false;
+    const ext = (item.extractor ?? '').toLowerCase();
+    const dom = domainName.toLowerCase();
+    return ext !== dom && !dom.startsWith(ext + '.');
+  });
+
+  let isDirectFile = $derived.by(() => {
+    const ext = (item.extractor ?? '').toLowerCase();
+    const url = (item.webpage_url ?? '').toLowerCase();
+    const firstFmt = item.formats?.[0]?.format_id?.toLowerCase() ?? '';
+    return (
+      ext.startsWith('github') ||
+      ext.startsWith('torrent') ||
+      ext === 'internet archive' ||
+      ext === 'podcast mp3' ||
+      url.startsWith('magnet:?') ||
+      firstFmt.startsWith('magnet:?') ||
+      /\.(exe|msi|zip|7z|rar|tar\.gz|tar\.xz|appimage|dmg|pkg|deb|rpm|iso|torrent|mp3|bin)(\?.*)?$/i.test(firstFmt)
+    );
+  });
 
   let showDescription = $state(false);
   let loadedDescription = $state('');
@@ -120,13 +137,11 @@
   let selectedAudioLang = $state('all');
   let selectedSubs = $state<Record<string, boolean>>({});
   let availableFormats = $state<VideoFormatOption[]>([]);
-    let formatsLoaded = false;
+  let formatsLoaded = false;
   let showTrim = $state(false);
   let itemClipStart = $state('');
   let itemClipEnd = $state('');
   let hasActiveTrim = $derived(itemClipStart.trim() !== '' || itemClipEnd.trim() !== '');
-
-
   let videoOptions = $derived(availableFormats.filter((f) => !f.format_id.startsWith('mp3_')));
   let mp3Options = $derived(availableFormats.filter((f) => f.format_id.startsWith('mp3_')));
   let audioOptions = $derived(item.audio_tracks ?? []);
@@ -147,12 +162,19 @@
   );
 
   let ytEmbedId = $derived.by(() => {
+    if (isDirectFile) return null;
     const m = item.webpage_url.match(/(?:v=|youtu\.be\/|\/shorts\/)([a-zA-Z0-9_-]{11})/);
     return m ? m[1] : null;
   });
 
   function applySmartDefaults(vids: VideoFormatOption[], auds: AudioTrackOption[]) {
     const cleanVids = vids.filter((f) => !f.format_id.startsWith('mp3_'));
+    if (isDirectFile) {
+      const bestDirect = cleanVids.find((f) => f.is_best) ?? cleanVids[0];
+      if (bestDirect) selectedVideoId = bestDirect.format_id;
+      return;
+    }
+
     const best1080Mp4 =
       cleanVids.find(
         (f) => f.resolution === '1080P' && (f.ext.toLowerCase() === 'mp4' || f.vcodec === 'H.264')
@@ -169,7 +191,7 @@
   }
 
   function loadDetailedFormats() {
-    if (formatsLoaded || !item?.webpage_url) return;
+    if (isDirectFile || formatsLoaded || !item?.webpage_url) return;
     formatsLoaded = true;
     invoke<VideoFormatOption[]>('fetch_video_formats', { url: item.webpage_url })
       .then((detailed) => {
@@ -206,8 +228,13 @@
       });
     }
   });
+
   let currentFormat = $derived.by((): VideoFormatOption => {
     const vid = videoOptions.find((f) => f.format_id === selectedVideoId) ?? videoOptions[0];
+    if (isDirectFile) {
+      return vid ?? availableFormats[0];
+    }
+
     const aud = audioOptions.find((a) => a.format_id === selectedAudioId);
 
     if (downloadMode === 'mp3') {
@@ -255,15 +282,19 @@
   }
 
   async function copyUrl() {
-    if (!item?.webpage_url) return;
-    await navigator.clipboard.writeText(item.webpage_url);
+    const target = isDirectFile ? (currentFormat?.format_id || item?.webpage_url) : item?.webpage_url;
+    if (!target) return;
+    await navigator.clipboard.writeText(target);
     copied = true;
     setTimeout(() => (copied = false), 1500);
   }
-
   async function toggleDescription() {
     showDescription = !showDescription;
     if (showDescription && !item.description && !loadedDescription && !isLoadingDesc) {
+      if (isDirectFile) {
+        loadedDescription = 'No description available.';
+        return;
+      }
       isLoadingDesc = true;
       try {
         loadedDescription = await invoke<string>('fetch_video_description', { url: item.webpage_url });
@@ -293,7 +324,6 @@
         if (ytEmbedId && onPreview) onPreview(ytEmbedId, item.title, item.webpage_url);
       }}
     >
-
       {#if item.thumbnail && !imgFailed}
         <img
           src={item.thumbnail}
@@ -315,30 +345,35 @@
       {/if}
       <span class="duration-badge">{item.duration_str}</span>
     </div>
-<div class="info-col">
-  <div class="title" title={item.title}>{item.title}</div>
-  <div class="meta-row">
-    <span class="uploader"><User size={12} /><span>{item.uploader}</span></span>
-    <span class="source-pill">{item.extractor}</span>
-    {#if showDomainPill}
-      <span class="source-pill">{domainName}</span>
-    {/if}
-    {#if playlistIndex}<span class="pl-badge">Playlist #{playlistIndex}</span>{/if}
-  </div>
+
+    <div class="info-col">
+      <div class="title" title={item.title}>{item.title}</div>
+      <div class="meta-row">
+        <span class="uploader"><User size={12} /><span>{item.uploader}</span></span>
+        <span class="source-pill">{item.extractor}</span>
+        {#if showDomainPill}
+          <span class="source-pill">{domainName}</span>
+        {/if}
+        {#if playlistIndex}<span class="pl-badge">Playlist #{playlistIndex}</span>{/if}
+      </div>
 
       <div class="actions-row">
-        <button
-          type="button"
-          class="fmt-toggle-btn"
-          class:active={showFormatsPanel}
-          onclick={() => {
-            loadDetailedFormats();
-            showFormatsPanel = !showFormatsPanel;
-          }}
-        >
-          <SlidersHorizontal size={13} />
-          <span>{currentFormat?.label ?? 'Formats'}</span>
-        </button>
+        {#if !isDirectFile || videoOptions.length > 1}
+          <button
+            type="button"
+            class="fmt-toggle-btn"
+            class:active={showFormatsPanel}
+            onclick={() => {
+              loadDetailedFormats();
+              showFormatsPanel = !showFormatsPanel;
+            }}
+          >
+            <SlidersHorizontal size={13} />
+            <span>{currentFormat?.label ?? 'Formats'}</span>
+          </button>
+        {:else if currentFormat}
+          <span class="source-pill">{currentFormat.label}</span>
+        {/if}
 
         <button type="button" class="ext-btn" class:active-info={showDescription} onclick={toggleDescription} title={t('card.desc_tip')}>
           <Info size={14} />
@@ -349,15 +384,18 @@
         <button type="button" class="ext-btn" onclick={() => item?.webpage_url && openUrl(item.webpage_url)} title={t('pl.open_browser')}>
           <ExternalLink size={14} />
         </button>
-        <button
-          type="button"
-          class="ext-btn"
-          class:active-info={showTrim || hasActiveTrim}
-          onclick={() => (showTrim = !showTrim)}
-          title={t('search.trim_tip')}
-        >
-          <Scissors size={14} />
-        </button>
+
+        {#if !isDirectFile}
+          <button
+            type="button"
+            class="ext-btn"
+            class:active-info={showTrim || hasActiveTrim}
+            onclick={() => (showTrim = !showTrim)}
+            title={t('search.trim_tip')}
+          >
+            <Scissors size={14} />
+          </button>
+        {/if}
 
         <button
           type="button"
@@ -366,8 +404,8 @@
             onDownload(
               item,
               currentFormat,
-              Object.keys(selectedSubs).filter((k) => selectedSubs[k]),
-              { clipStart: itemClipStart.trim(), clipEnd: itemClipEnd.trim() }
+              isDirectFile ? [] : Object.keys(selectedSubs).filter((k) => selectedSubs[k]),
+              isDirectFile ? { clipStart: '', clipEnd: '' } : { clipStart: itemClipStart.trim(), clipEnd: itemClipEnd.trim() }
             )}
         >
           <Download size={14} />
@@ -386,8 +424,7 @@
         {/if}
       </div>
 
-
-      {#if showTrim}
+      {#if showTrim && !isDirectFile}
         <div class="card-trim-box">
           <input
             type="text"
@@ -419,84 +456,12 @@
       {#if showDescription}
         <div class="desc-box">{isLoadingDesc ? 'Loading description...' : item.description || loadedDescription}</div>
       {/if}
-
     </div>
   </div>
   {#if showFormatsPanel}
     <div class="formats-drawer">
-      <div class="drawer-tabs">
-        <button
-          type="button"
-          class="d-tab"
-          class:active={activeFormatTab === 'video'}
-          onclick={() => {
-            activeFormatTab = 'video';
-            if (downloadMode === 'audio_only' || downloadMode === 'mp3') downloadMode = 'muxed';
-          }}
-        >
-          <Film size={14} />
-          <span>{t('card.tab.video')}</span>
-          <span class="tab-count">{videoOptions.length}</span>
-        </button>
-
-        <button
-          type="button"
-          class="d-tab"
-          class:active={activeFormatTab === 'audio'}
-          onclick={() => (activeFormatTab = 'audio')}
-        >
-          <Music size={14} />
-          <span>{t('card.tab.audio')}</span>
-          <span class="tab-count">{audioOptions.length}</span>
-        </button>
-
-        <button
-          type="button"
-          class="d-tab"
-          class:active={activeFormatTab === 'mp3'}
-          onclick={() => {
-            activeFormatTab = 'mp3';
-            downloadMode = 'mp3';
-          }}
-        >
-          <FileAudio size={14} />
-          <span>{t('card.tab.mp3')}</span>
-          <span class="tab-count">{mp3Options.length}</span>
-        </button>
-
-        <button
-          type="button"
-          class="d-tab"
-          class:active={activeFormatTab === 'subtitles'}
-          onclick={() => (activeFormatTab = 'subtitles')}
-        >
-          <Captions size={14} />
-          <span>{t('card.tab.subtitles')}</span>
-          <span class="tab-count">{subtitleOptions.length}</span>
-        </button>
-      </div>
-
-      {#if activeFormatTab === 'video'}
-        <div class="lang-strip">
-          <span class="lang-lbl">MODE</span>
-          <button
-            type="button"
-            class="lang-pill"
-            class:active={downloadMode === 'muxed'}
-            onclick={() => (downloadMode = 'muxed')}
-          >
-            {t('card.mode.muxed')}
-          </button>
-          <button
-            type="button"
-            class="lang-pill"
-            class:active={downloadMode === 'video_only'}
-            onclick={() => (downloadMode = 'video_only')}
-          >
-            {t('card.mode.video_only')}
-          </button>
-        </div>
-        <div class="fmt-grid grid-4">
+      {#if isDirectFile}
+        <div class="fmt-grid grid-3">
           {#each videoOptions as fmt (fmt.format_id)}
             <label class="fmt-tile" class:checked={selectedVideoId === fmt.format_id}>
               <div class="tile-top">
@@ -506,14 +471,10 @@
                     name={`vid-${item.id}`}
                     value={fmt.format_id}
                     bind:group={selectedVideoId}
-                    onchange={() => {
-                      if (downloadMode !== 'video_only') downloadMode = 'muxed';
-                    }}
                   />
-                  <span class="res-txt">{fmt.resolution ?? fmt.label}</span>
+                  <span class="res-txt">{fmt.label}</span>
                 </div>
                 <div class="tile-badges">
-                  {#if fmt.is_hdr}<span class="b-hdr">HDR</span>{/if}
                   {#if fmt.is_best}<span class="b-best">Best</span>{/if}
                   {#if fmt.vcodec}<span class="b-codec">{fmt.vcodec}</span>{/if}
                 </div>
@@ -521,124 +482,229 @@
               <div class="tile-bot">
                 <span class="size-txt">{formatSize(fmt.filesize_mb) ?? fmt.ext.toUpperCase()}</span>
                 <div class="mini-pills">
-                  <span class="fps-pill">{fmt.has_audio ? 'V+A' : t('card.mode.video_only')}</span>
-                  {#if fmt.fps}<span class="fps-pill">{fmt.fps} fps</span>{/if}
+                  <span class="fps-pill">{fmt.ext.toUpperCase()}</span>
                 </div>
-              </div>
-            </label>
-          {/each}
-        </div>
-      {:else if activeFormatTab === 'audio'}
-        <div class="lang-strip">
-          <span class="lang-lbl">MODE</span>
-          <button
-            type="button"
-            class="lang-pill"
-            class:active={downloadMode !== 'audio_only'}
-            onclick={() => (downloadMode = 'muxed')}
-          >
-            {t('card.mode.merge_video')}
-          </button>
-          <button
-            type="button"
-            class="lang-pill"
-            class:active={downloadMode === 'audio_only'}
-            onclick={() => (downloadMode = 'audio_only')}
-          >
-            {t('card.mode.audio_only')}
-          </button>
-
-          {#if availableAudioLangs.length > 0}
-            <span class="lang-lbl" style="margin-left: 8px;">AUDIO TRACK</span>
-            <button
-              type="button"
-              class="lang-pill"
-              class:active={selectedAudioLang === 'all'}
-              onclick={() => (selectedAudioLang = 'all')}
-            >
-              ALL
-            </button>
-            {#each availableAudioLangs as l (l.code)}
-              <button
-                type="button"
-                class="lang-pill"
-                class:active={selectedAudioLang === l.code}
-                onclick={() => (selectedAudioLang = l.code)}
-              >
-                {l.label}
-              </button>
-            {/each}
-          {/if}
-        </div>
-
-        <div class="fmt-grid grid-3">
-          {#each filteredAudioOptions as aud (aud.format_id)}
-            <label class="fmt-tile" class:checked={selectedAudioId === aud.format_id}>
-              <div class="tile-top">
-                <div class="tile-left">
-                  <input
-                    type="radio"
-                    name={`aud-${item.id}`}
-                    value={aud.format_id}
-                    bind:group={selectedAudioId}
-                  />
-                  <span class="res-txt">{aud.abr}kbps</span>
-                </div>
-              </div>
-              <div class="tile-bot">
-                <span class="size-txt">{formatSize(aud.filesize_mb) ?? aud.lang_label}</span>
-                <div class="mini-pills">
-                  <span class="fps-pill">{aud.abr} kbps</span>
-                  <span class="fps-pill">{aud.codec}</span>
-                </div>
-              </div>
-            </label>
-          {/each}
-        </div>
-      {:else if activeFormatTab === 'mp3'}
-        <div class="fmt-grid grid-4">
-          {#each mp3Options as mp3 (mp3.format_id)}
-            <label class="fmt-tile" class:checked={selectedMp3Id === mp3.format_id}>
-              <div class="tile-top">
-                <div class="tile-left">
-                  <input
-                    type="radio"
-                    name={`mp3-${item.id}`}
-                    value={mp3.format_id}
-                    bind:group={selectedMp3Id}
-                    onchange={() => (downloadMode = 'mp3')}
-                  />
-                  <span class="res-txt">{mp3.resolution}</span>
-                </div>
-                {#if mp3.is_best}<span class="b-best">Best</span>{/if}
-              </div>
-              <div class="tile-bot">
-                <span class="size-txt">MP3 Audio</span>
-                <span class="fps-pill">FFmpeg</span>
               </div>
             </label>
           {/each}
         </div>
       {:else}
-        <div class="fmt-grid grid-3">
-          {#each subtitleOptions as sub (sub.lang)}
-            <label class="fmt-tile sub-tile" class:checked={!!selectedSubs[sub.lang]}>
-              <div class="tile-left">
-                <input type="checkbox" bind:checked={selectedSubs[sub.lang]} />
-                <span class="res-txt">{sub.name}</span>
-              </div>
-              <div class="mini-pills">
-                {#if sub.is_auto}<span class="b-auto">Auto</span>{/if}
-                <span class="fps-pill">{sub.ext}</span>
-              </div>
-            </label>
-          {/each}
+        <div class="drawer-tabs">
+          <button
+            type="button"
+            class="d-tab"
+            class:active={activeFormatTab === 'video'}
+            onclick={() => {
+              activeFormatTab = 'video';
+              if (downloadMode === 'audio_only' || downloadMode === 'mp3') downloadMode = 'muxed';
+            }}
+          >
+            <Film size={14} />
+            <span>{t('card.tab.video')}</span>
+            <span class="tab-count">{videoOptions.length}</span>
+          </button>
+
+          <button
+            type="button"
+            class="d-tab"
+            class:active={activeFormatTab === 'audio'}
+            onclick={() => (activeFormatTab = 'audio')}
+          >
+            <Music size={14} />
+            <span>{t('card.tab.audio')}</span>
+            <span class="tab-count">{audioOptions.length}</span>
+          </button>
+
+          <button
+            type="button"
+            class="d-tab"
+            class:active={activeFormatTab === 'mp3'}
+            onclick={() => {
+              activeFormatTab = 'mp3';
+              downloadMode = 'mp3';
+            }}
+          >
+            <FileAudio size={14} />
+            <span>{t('card.tab.mp3')}</span>
+            <span class="tab-count">{mp3Options.length}</span>
+          </button>
+
+          <button
+            type="button"
+            class="d-tab"
+            class:active={activeFormatTab === 'subtitles'}
+            onclick={() => (activeFormatTab = 'subtitles')}
+          >
+            <Captions size={14} />
+            <span>{t('card.tab.subtitles')}</span>
+            <span class="tab-count">{subtitleOptions.length}</span>
+          </button>
         </div>
+
+        {#if activeFormatTab === 'video'}
+          <div class="lang-strip">
+            <span class="lang-lbl">MODE</span>
+            <button
+              type="button"
+              class="lang-pill"
+              class:active={downloadMode === 'muxed'}
+              onclick={() => (downloadMode = 'muxed')}
+            >
+              {t('card.mode.muxed')}
+            </button>
+            <button
+              type="button"
+              class="lang-pill"
+              class:active={downloadMode === 'video_only'}
+              onclick={() => (downloadMode = 'video_only')}
+            >
+              {t('card.mode.video_only')}
+            </button>
+          </div>
+          <div class="fmt-grid grid-4">
+            {#each videoOptions as fmt (fmt.format_id)}
+              <label class="fmt-tile" class:checked={selectedVideoId === fmt.format_id}>
+                <div class="tile-top">
+                  <div class="tile-left">
+                    <input
+                      type="radio"
+                      name={`vid-${item.id}`}
+                      value={fmt.format_id}
+                      bind:group={selectedVideoId}
+                      onchange={() => {
+                        if (downloadMode !== 'video_only') downloadMode = 'muxed';
+                      }}
+                    />
+                    <span class="res-txt">{fmt.resolution ?? fmt.label}</span>
+                  </div>
+                  <div class="tile-badges">
+                    {#if fmt.is_hdr}<span class="b-hdr">HDR</span>{/if}
+                    {#if fmt.is_best}<span class="b-best">Best</span>{/if}
+                    {#if fmt.vcodec}<span class="b-codec">{fmt.vcodec}</span>{/if}
+                  </div>
+                </div>
+                <div class="tile-bot">
+                  <span class="size-txt">{formatSize(fmt.filesize_mb) ?? fmt.ext.toUpperCase()}</span>
+                  <div class="mini-pills">
+                    <span class="fps-pill">{fmt.has_audio ? 'V+A' : t('card.mode.video_only')}</span>
+                    {#if fmt.fps}<span class="fps-pill">{fmt.fps} fps</span>{/if}
+                  </div>
+                </div>
+              </label>
+            {/each}
+          </div>
+        {:else if activeFormatTab === 'audio'}
+          <div class="lang-strip">
+            <span class="lang-lbl">MODE</span>
+            <button
+              type="button"
+              class="lang-pill"
+              class:active={downloadMode === 'audio_only'}
+              onclick={() => (downloadMode = 'muxed')}
+            >
+              {t('card.mode.merge_video')}
+            </button>
+            <button
+              type="button"
+              class="lang-pill"
+              class:active={downloadMode === 'audio_only'}
+              onclick={() => (downloadMode = 'audio_only')}
+            >
+              {t('card.mode.audio_only')}
+            </button>
+
+            {#if availableAudioLangs.length > 0}
+              <span class="lang-lbl" style="margin-left: 8px;">AUDIO TRACK</span>
+              <button
+                type="button"
+                class="lang-pill"
+                class:active={selectedAudioLang === 'all'}
+                onclick={() => (selectedAudioLang = 'all')}
+              >
+                ALL
+              </button>
+              {#each availableAudioLangs as l (l.code)}
+                <button
+                  type="button"
+                  class="lang-pill"
+                  class:active={selectedAudioLang === l.code}
+                  onclick={() => (selectedAudioLang = l.code)}
+                >
+                  {l.label}
+                </button>
+              {/each}
+            {/if}
+          </div>
+
+          <div class="fmt-grid grid-3">
+            {#each filteredAudioOptions as aud (aud.format_id)}
+              <label class="fmt-tile" class:checked={selectedAudioId === aud.format_id}>
+                <div class="tile-top">
+                  <div class="tile-left">
+                    <input
+                      type="radio"
+                      name={`aud-${item.id}`}
+                      value={aud.format_id}
+                      bind:group={selectedAudioId}
+                    />
+                    <span class="res-txt">{aud.abr}kbps</span>
+                  </div>
+                </div>
+                <div class="tile-bot">
+                  <span class="size-txt">{formatSize(aud.filesize_mb) ?? aud.lang_label}</span>
+                  <div class="mini-pills">
+                    <span class="fps-pill">{aud.abr} kbps</span>
+                    <span class="fps-pill">{aud.codec}</span>
+                  </div>
+                </div>
+              </label>
+            {/each}
+          </div>
+        {:else if activeFormatTab === 'mp3'}
+          <div class="fmt-grid grid-4">
+            {#each mp3Options as mp3 (mp3.format_id)}
+              <label class="fmt-tile" class:checked={selectedMp3Id === mp3.format_id}>
+                <div class="tile-top">
+                  <div class="tile-left">
+                    <input
+                      type="radio"
+                      name={`mp3-${item.id}`}
+                      value={mp3.format_id}
+                      bind:group={selectedMp3Id}
+                      onchange={() => (downloadMode = 'mp3')}
+                    />
+                    <span class="res-txt">{mp3.resolution}</span>
+                  </div>
+                  {#if mp3.is_best}<span class="b-best">Best</span>{/if}
+                </div>
+                <div class="tile-bot">
+                  <span class="size-txt">MP3 Audio</span>
+                  <span class="fps-pill">FFmpeg</span>
+                </div>
+              </label>
+            {/each}
+          </div>
+        {:else}
+          <div class="fmt-grid grid-3">
+            {#each subtitleOptions as sub (sub.lang)}
+              <label class="fmt-tile sub-tile" class:checked={!!selectedSubs[sub.lang]}>
+                <div class="tile-left">
+                  <input type="checkbox" bind:checked={selectedSubs[sub.lang]} />
+                  <span class="res-txt">{sub.name}</span>
+                </div>
+                <div class="mini-pills">
+                  {#if sub.is_auto}<span class="b-auto">Auto</span>{/if}
+                  <span class="fps-pill">{sub.ext}</span>
+                </div>
+              </label>
+            {/each}
+          </div>
+        {/if}
       {/if}
     </div>
   {/if}
 </div>
+
 <style>
   @import '$lib/styles/MediaCard.css';
 </style>
-

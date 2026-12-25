@@ -10,13 +10,15 @@
     onSelect,
     activeDownloadsCount = 0,
     queuedCount = 0,
-    historyCount = 0
+    historyCount = 0,
+    logsCount = 0
   }: {
     activeTab?: string;
     onSelect?: (id: string) => void;
     activeDownloadsCount?: number;
     queuedCount?: number;
     historyCount?: number;
+    logsCount?: number;
   } = $props();
 
   let topItems = $derived([
@@ -63,6 +65,8 @@
           <span class="nav-badge hist-dl">{queuedCount}</span>
         {:else if item.id === 'history' && historyCount > 0}
           <span class="nav-badge hist-dl">{historyCount}</span>
+        {:else if item.id === 'logs' && logsCount > 0}
+          <span class="nav-badge hist-dl">{logsCount > 99 ? '99+' : logsCount}</span>
         {/if}
 
         <span class="tooltip">{item.label}</span>
