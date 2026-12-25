@@ -236,6 +236,8 @@ pub async fn start_media_download(
             "--encoding".to_string(),
             "utf-8".to_string(),
             "--windows-filenames".to_string(),
+            "--trim-filenames".to_string(),
+            "150".to_string(),
             "--newline".to_string(),
             "--progress".to_string(),
             "--progress-template".to_string(),
@@ -244,11 +246,13 @@ pub async fn start_media_download(
             "--no-playlist".to_string(),
             "--no-check-certificates".to_string(),
             "--concurrent-fragments".to_string(),
-            "8".to_string(),
+            "3".to_string(),
+            "--file-access-retries".to_string(),
+            "10".to_string(),
             "--retries".to_string(),
-            "10".to_string(),
+            "15".to_string(),
             "--fragment-retries".to_string(),
-            "10".to_string(),
+            "20".to_string(),
             "-f".to_string(),
             effective_format,
             "--ffmpeg-location".to_string(),
@@ -258,6 +262,8 @@ pub async fn start_media_download(
             "-o".to_string(),
             output_template,
         ];
+
+
         if let Some(ref limit) = settings.speed_limit {
             if !limit.is_empty() && limit != "0" {
                 args.push("--limit-rate".to_string());
@@ -822,10 +828,18 @@ pub async fn start_aria2_download(
             "1M",
             "--continue=true",
             "--content-disposition=true",
+            "--enable-dht=true",
+            "--bt-enable-lpd=true",
+            "--enable-peer-exchange=true",
+            "--bt-max-peers=80",
+            "--bt-tracker-connect-timeout=10",
+            "--bt-tracker-timeout=10",
+            "--bt-tracker=udp://tracker.opentrackr.org:1337/announce,udp://open.stealth.si:80/announce,udp://tracker.torrent.eu.org:451/announce,udp://https://desync.com",
             "--seed-time=0",
             "--summary-interval=1",
             "--console-log-level=notice",
         ]);
+
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());
 
