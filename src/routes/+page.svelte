@@ -551,8 +551,9 @@ loadSearchHistory();
   async function processExtractedUrls(urls: string[]) {
     if (urls.length === 0) return;
 
-    const ariaLinks = urls.filter((u) => isDirectAria2Url(u));
-    const mediaLinks = urls.filter((u) => !isDirectAria2Url(u));
+    const ariaLinks = urls.filter((u) => isDirectOrMagnetUrl(u));
+    const mediaLinks = urls.filter((u) => !isDirectOrMagnetUrl(u));
+
 
     for (const rawUrl of ariaLinks) {
       const fileName = rawUrl.startsWith('magnet:?')
