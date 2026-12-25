@@ -58,16 +58,21 @@ pub struct DownloadSettings {
     pub clip_end: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct HistoryEntry {
     pub id: String,
     pub title: String,
     pub url: String,
     pub thumbnail: String,
+    pub format_id: String,
     pub format_label: String,
+    pub size_str: String,
     pub file_path: String,
+    pub downloaded_at: String,
     pub timestamp: String,
 }
+
 
 fn parse_custom_args(raw: &str) -> Vec<String> {
     let mut args = Vec::new();
