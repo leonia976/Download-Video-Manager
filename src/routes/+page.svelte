@@ -1354,7 +1354,7 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
 
       {:else if activeSidebar === 'inspector'}
         <JsonInspectorPage
-          onDownloadWithFormat={(targetUrl, fmtId, title, thumb) => {
+          onDownloadWithFormat={(targetUrl, fmtId, title, thumb, customLabel) => {
             queueDownload(
               {
                 id: crypto.randomUUID(),
@@ -1368,7 +1368,7 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
               } as unknown as MediaItem,
               {
                 format_id: fmtId,
-                label: `ID -f ${fmtId}`,
+                label: customLabel || `ID -f ${fmtId}`,
                 ext: 'mp4',
                 vcodec: '',
                 acodec: '',
@@ -1379,6 +1379,7 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
             );
           }}
         />
+
       {:else if activeSidebar === 'queue'}
         {@const queuedList = downloads.filter((d) => d.status === 'queued' || d.status === 'paused')}
         <div class="list-area results-list">

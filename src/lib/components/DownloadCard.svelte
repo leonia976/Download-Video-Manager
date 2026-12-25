@@ -91,6 +91,14 @@
     return m ? m[1].toUpperCase() : 'FILE';
   });
 
+  let shortFormatBadge = $derived.by(() => {
+    const lbl = (task.formatLabel || '').trim();
+    if (!lbl) return '';
+    const resMatch = lbl.match(/(\d{3,4}p|\b[248]k\b|mp3|flac|m4a|opus|wav)/i);
+    if (resMatch) return resMatch[1].toUpperCase();
+    return lbl.split('•')[0].trim().slice(0, 14);
+  });
+
   async function openDownloadedFile() {
     if (task.filePath) {
       await openPath(task.filePath);
@@ -112,7 +120,6 @@
     setTimeout(() => (copied = false), 1500);
   }
 </script>
-
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="dl-card" class:paused={task.status === 'paused'} ondblclick={handleDoubleClick}>
   <div class="thumb">
@@ -198,6 +205,10 @@
           <span>{t('dl.completed')} {task.sizeStr ? `(${task.sizeStr})` : ''}</span>
         </span>
 
+        {#if shortFormatBadge}
+          <span class="stats-res-pill">{shortFormatBadge}</span>
+        {/if}
+
         {#if task.filePath}
           <button class="open-btn" onclick={openDownloadedFile} title={t('dl.open')}>
             <Play size={13} />
@@ -228,7 +239,13 @@
             {task.progress.toFixed(1)}%
           {/if}
         </span>
+
+        {#if shortFormatBadge}
+          <span class="stats-res-pill">{shortFormatBadge}</span>
+        {/if}
+
         <span>{task.sizeStr}</span>
+
         <span
           class="speed-txt"
           class:paused-txt={task.status === 'paused'}
@@ -249,14 +266,31 @@
             </svg>
           {/if}
         </span>
+
         <span>{task.status === 'merging' ? t('dl.wait') : `ETA ${task.eta}`}</span>
       </div>
-
     {/if}
   </div>
 </div>
 
 <style>
   @import '$lib/styles/DownloadCard.css';
-</style>
 
+  .stats-res-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--accent, #38bdf8);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+  }
+    :global([data-theme='light']) .stats-res-pill {
+    background: #e0f2fe;
+    color: #0369a1;
+    border-color: #7dd3fc;
+  }
+</style>
