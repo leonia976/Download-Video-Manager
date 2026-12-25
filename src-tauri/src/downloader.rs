@@ -27,8 +27,10 @@ pub struct DownloadProgressPayload {
     pub error: Option<String>,
 }
 
-#[derive(Deserialize, Clone)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct DownloadSettings {
+
     pub video: bool,
     pub audio: bool,
     pub container: String,
