@@ -311,7 +311,8 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
             }
         }
     }
-    let mut formats = if video_formats.is_empty() {
+
+    let formats = if video_formats.is_empty() {
         default_formats()
     } else {
         video_formats.extend(mp3_preset_formats());
@@ -355,36 +356,43 @@ fn parse_single_entry(v: &Value, fallback_url: &str) -> MediaItem {
         webpage_url,
         extractor,
         description,
-        formats: std::mem::take(&mut formats),
+        formats,
         audio_tracks,
         subtitles,
     }
 }
 
-fn apply_cookie_args(
+fn apply_cookie_and_fast_args(
     cmd: &mut Command,
     cookies_source: &Option<String>,
     cookies_file: &Option<String>,
 ) {
+    cmd.arg("--no-check-certificates");
+    let mut has_cookies = false;
+
     if let Some(c_src) = cookies_source {
         match c_src.as_str() {
             "chrome" | "firefox" | "edge" | "brave" | "opera" | "vivaldi" => {
                 cmd.args(["--cookies-from-browser", c_src]);
+                has_cookies = true;
             }
             "file" => {
                 if let Some(c_file) = cookies_file {
                     let clean_path = c_file.trim();
                     if !clean_path.is_empty() && std::path::Path::new(clean_path).exists() {
                         cmd.args(["--cookies", clean_path]);
+                        has_cookies = true;
                     }
                 }
             }
             _ => {}
         }
     }
+
+    if !has_cookies {
+        cmd.args(["--extractor-args", "youtube:player_client=default,-web_safari"]);
+    }
 }
-
-
 #[tauri::command]
 pub async fn extract_media_info(
     app: AppHandle,
@@ -404,6 +412,22 @@ pub async fn extract_media_info(
     let engine = engine.unwrap_or_else(|| "ytsearch12".into());
 
     let is_keyword_search = !url.starts_with("http://") && !url.starts_with("https://");
+
+    if is_keyword_search {
+        if engine == "archive" {
+            return crate::search_engines::search_internet_archive(&url, 20).await;
+        }
+        if engine == "torrent" {
+            return crate::search_engines::search_torrents(&url).await;
+        }
+        if engine == "github" {
+            return crate::search_engines::search_github_releases(&url).await;
+        }
+        if engine == "podcast" {
+            return crate::search_engines::search_podcasts_mp3(&url).await;
+        }
+    }
+
     let is_playlist = is_keyword_search
         || mode == "playlist"
         || (mode == "auto"
@@ -424,10 +448,15 @@ pub async fn extract_media_info(
                 .unwrap_or(12)
                 .clamp(1, 200);
 
-            format!("ytsearch{}:{}", count, url)
+            if engine.starts_with("scsearch") {
+                format!("scsearch{}:{}", count, url)
+            } else {
+                format!("ytsearch{}:{}", count, url)
+            }
         } else {
             url.clone()
         };
+
 
 
         let c_src_pl = cookies_source.clone();
@@ -444,7 +473,7 @@ pub async fn extract_media_info(
             cmd.stdout(Stdio::piped());
             cmd.stderr(Stdio::piped());
 
-            apply_cookie_args(&mut cmd, &c_src_pl, &c_file_pl);
+            apply_cookie_and_fast_args(&mut cmd, &c_src_pl, &c_file_pl);
 
             if target_query.contains("list=RD") || target_query.contains("start_radio=1") {
                 cmd.args(["--playlist-end", "25"]);
@@ -467,6 +496,7 @@ pub async fn extract_media_info(
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("yt-dlp startup error: {}", e))?;
+
         if output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout);
             if let Ok(parsed) = serde_json::from_str::<Value>(&stdout) {
@@ -538,7 +568,6 @@ pub async fn extract_media_info(
             }
         }
     }
-
     let ytdlp = get_ytdlp_path(&app)?;
     let bin_dir = ytdlp.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let target_url = url.clone();
@@ -559,7 +588,7 @@ pub async fn extract_media_info(
             cmd.args(["--js-runtimes", &format!("deno:{}", deno_path.to_string_lossy())]);
         }
 
-        apply_cookie_args(&mut cmd, &cookies_source, &cookies_file);
+        apply_cookie_and_fast_args(&mut cmd, &cookies_source, &cookies_file);
 
         cmd.args([
             "--encoding",
@@ -617,7 +646,15 @@ pub async fn fetch_video_formats(app: AppHandle, url: String) -> Result<Vec<Vide
         cmd.stdin(Stdio::null());
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());
-        cmd.args(["--no-playlist", "--dump-single-json", "--no-warnings", &target_url]);
+        cmd.args([
+            "--no-playlist",
+            "--no-check-certificates",
+            "--extractor-args",
+            "youtube:player_client=default,-web_safari",
+            "--dump-single-json",
+            "--no-warnings",
+            &target_url,
+        ]);
 
         #[cfg(windows)]
         cmd.creation_flags(0x08000000);
@@ -660,6 +697,9 @@ pub async fn fetch_video_description(app: AppHandle, url: String) -> Result<Stri
             "--encoding",
             "utf-8",
             "--get-description",
+            "--no-check-certificates",
+            "--extractor-args",
+            "youtube:player_client=default,-web_safari",
             "--no-warnings",
             "--no-playlist",
             &url,

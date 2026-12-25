@@ -4,7 +4,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
   import { i18n, t, type LanguagePack } from '$lib/i18n.svelte';
-
+  import CookiesManager from '$lib/components/CookiesManager.svelte';
   let isClosing = $state(false);
   let originStyle = $state('0px 100%');
   let creatorName = $state('AL');
@@ -539,49 +539,7 @@ async function pickCookiesFile() {
               </div>
             </div>
 
-            <div class="setting-row">
-              <div class="setting-info">
-                <span class="setting-label">{t('settings.cookies.title')}</span>
-                <span class="setting-desc">{t('settings.cookies.desc')}</span>
-              </div>
-              <select class="setting-select" bind:value={cookiesSource}>
-                <option value="none">{t('settings.cookies.none')}</option>
-                <option value="chrome">Google Chrome</option>
-                <option value="edge">Microsoft Edge</option>
-                <option value="firefox">Mozilla Firefox</option>
-                <option value="brave">Brave</option>
-                <option value="opera">Opera</option>
-                <option value="file">{t('settings.cookies.file')}</option>
-              </select>
-            </div>
-
-            {#if cookiesSource === 'file'}
-              <div class="setting-row">
-                <div class="setting-info">
-                  <span class="setting-label">{t('settings.cookies.file_label')}</span>
-                  <span class="setting-desc">{t('settings.cookies.file_desc')}</span>
-                </div>
-                <div style="display: flex; align-items: center; gap: 6px;">
-                  <input
-                    type="text"
-                    class="setting-input"
-                    readonly
-                    value={cookiesFile}
-                    placeholder="cookies.txt"
-                    onclick={pickCookiesFile}
-                    style="cursor: pointer;"
-                  />
-                  <button
-                    type="button"
-                    class="tools-link-btn"
-                    onclick={pickCookiesFile}
-                  >
-                    <Upload size={13} />
-                    <span>{t('settings.cookies.browse')}</span>
-                  </button>
-                </div>
-              </div>
-            {/if}
+<CookiesManager bind:cookiesSource bind:cookiesFile />
             <div class="setting-row">
               <div class="setting-info">
                 <span class="setting-label" style="display: inline-flex; align-items: center; gap: 8px;">

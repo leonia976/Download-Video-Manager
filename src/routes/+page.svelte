@@ -750,6 +750,41 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
   };
 
   function triggerBackendDownload(task: QueuedDownloadTask) {
+    const isDirectBinary = (u: string) =>
+      /\.(mp3|mpeg|mpg|m4a|flac|wav|ogg|opus|exe|msi|zip|7z|rar|tar\.gz|tar\.xz|appimage|dmg|pkg|deb|rpm|iso|torrent)(\?.*)?$/i.test(u) ||
+      u.includes('/releases/download/');
+
+    const isTorrentOrDirect =
+      task.formatId.startsWith('magnet:?') ||
+      task.url.startsWith('magnet:?') ||
+      isDirectBinary(task.formatId) ||
+      isDirectBinary(task.url);
+
+    if (isTorrentOrDirect) {
+      const targetDirectUrl =
+        task.formatId.startsWith('magnet:?') || isDirectBinary(task.formatId)
+          ? task.formatId
+          : task.url;
+
+      downloads = downloads.map((d) =>
+        d.taskId === task.taskId
+          ? { ...d, status: 'downloading', speed: t('dl.starting'), error: undefined }
+          : d
+      );
+
+      invoke('start_aria2_download', {
+        taskId: task.taskId,
+        url: targetDirectUrl,
+        outputDir: downloadPath
+      }).catch((err) => {
+        downloads = downloads.map((d) =>
+          d.taskId === task.taskId ? { ...d, status: 'error', error: String(err) } : d
+        );
+      });
+      return;
+    }
+
+
     const ariaEnabled = binaryTools.find((t) => t.id === 'aria2c')?.enabled ?? false;
     downloads = downloads.map((d) =>
       d.taskId === task.taskId
@@ -779,6 +814,7 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
       );
     });
   }
+
 
   async function queueDownload(
     item: MediaItem,
@@ -1039,10 +1075,15 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
 
           <div class="select-wrap">
             <select bind:value={searchEngine} title={t('search.yt_results')}>
-              <option value="ytsearch12">12</option>
-              <option value="ytsearch25">25</option>
-              <option value="ytsearch50">50</option>
-              <option value="ytsearch100">100</option>
+              <option value="ytsearch12">YT • 12</option>
+              <option value="ytsearch25">YT • 25</option>
+              <option value="ytsearch50">YT • 50</option>
+              <option value="ytsearch100">YT • 100</option>
+              <option value="scsearch15">SoundCloud MP3</option>
+              <option value="podcast">Podcast MP3</option>
+              <option value="torrent">Torrent (P2P)</option>
+              <option value="archive">Internet Archive</option>
+              <option value="github">GitHub Software</option>
             </select>
             <ChevronDown size={14} class="chevron" />
           </div>
