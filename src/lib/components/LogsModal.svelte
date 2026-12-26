@@ -137,6 +137,10 @@
     }, 1400);
   }
 
+  function deleteLogRow(target: LogEntry) {
+    logs = logs.filter((item) => item !== target);
+  }
+
   function closeModal() {
     if (isClosing) return;
     isClosing = true;
@@ -175,11 +179,6 @@
       }}
     >
       <div class="header">
-        <div class="title-block">
-          <div class="main-title">{t('logs.title')}</div>
-          <div class="sub-title">Application log viewer</div>
-        </div>
-
         <div class="header-pills">
           <span class="stat-pill err">{errCount} ERR</span>
           <span class="stat-pill warn">{warnCount} WARN</span>
@@ -197,9 +196,6 @@
           <button class="hdr-btn" onclick={clearAllLogs} title={t('logs.clear')}>
             <Trash2 size={13} />
             <span>Clear</span>
-          </button>
-          <button class="close-btn" onclick={closeModal} title={t('about.close')}>
-            <X size={16} />
           </button>
         </div>
       </div>
@@ -287,22 +283,36 @@
               <span class="lvl {lvl.toLowerCase()}">{lvl}</span>
               <span class="src">[{entry.source}]</span>
               <span class="msg">{entry.message}</span>
-              <button
-                type="button"
-                class="row-copy-btn"
-                class:copied={copiedIdx === i}
-                onclick={(e) => {
-                  e.stopPropagation();
-                  copyLogRow(entry, i);
-                }}
-                title="Copia riga"
-              >
-                {#if copiedIdx === i}
-                  <Check size={13} />
-                {:else}
-                  <Copy size={13} />
-                {/if}
-              </button>
+              <div class="row-actions">
+                <button
+                  type="button"
+                  class="row-copy-btn"
+                  class:copied={copiedIdx === i}
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    copyLogRow(entry, i);
+                  }}
+                  title="Copia riga"
+                >
+                  {#if copiedIdx === i}
+                    <Check size={13} />
+                  {:else}
+                    <Copy size={13} />
+                  {/if}
+                </button>
+
+                <button
+                  type="button"
+                  class="row-del-btn"
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    deleteLogRow(entry);
+                  }}
+                  title="Elimina riga"
+                >
+                  <X size={13} />
+                </button>
+              </div>
             </div>
           {/each}
         {/if}

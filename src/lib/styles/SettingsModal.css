@@ -26,7 +26,7 @@
   flex-direction: column;
   overflow: hidden;
   will-change: transform, opacity;
-  animation: gifScaleIn 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+/*  animation: gifScaleIn 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;*/
 }
 .modal.closing {
   animation: gifScaleOut 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
@@ -48,34 +48,6 @@
 @keyframes gifScaleOut {
   0% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(0.15); }
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 16px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-main);
-}
-.modal-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-.close-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  display: flex;
-  padding: 4px;
-  border-radius: 4px;
-  transition: all 0.12s;
-}
-.close-btn:hover {
-  background: var(--border-main);
-  color: var(--text-primary);
 }
 
 .modal-body {

@@ -60,9 +60,9 @@
       style="transform-origin: {originStyle};"
       onclick={(e) => e.stopPropagation()}
     >
-      <button class="close-btn" onclick={closeModal} title={t('about.close')}>
+   <!--   <button class="close-btn" onclick={closeModal} title={t('about.close')}>
         <X size={18} />
-      </button>
+      </button> -->
 
       <div class="hero">
         <div class="logo-box">

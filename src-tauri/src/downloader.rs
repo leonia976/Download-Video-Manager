@@ -74,36 +74,7 @@ pub struct HistoryEntry {
 }
 
 
-fn parse_custom_args(raw: &str) -> Vec<String> {
-    let mut args = Vec::new();
-    let mut current = String::new();
-    let mut in_quotes = false;
-    let mut quote_char = '"';
 
-    for c in raw.chars() {
-        if in_quotes {
-            if c == quote_char {
-                in_quotes = false;
-            } else {
-                current.push(c);
-            }
-        } else if c == '"' || c == '\'' {
-            in_quotes = true;
-            quote_char = c;
-        } else if c.is_whitespace() {
-            if !current.is_empty() {
-                args.push(current.clone());
-                current.clear();
-            }
-        } else {
-            current.push(c);
-        }
-    }
-    if !current.is_empty() {
-        args.push(current);
-    }
-    args
-}
 
 fn resolve_real_path(raw: &str) -> String {
     let clean = raw.trim().trim_matches('"');
@@ -797,6 +768,39 @@ pub fn load_download_history(app: AppHandle) -> Result<Vec<HistoryEntry>, String
     Ok(entries)
 }
 
+fn parse_custom_args(raw: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut in_quote: Option<char> = None;
+
+    for c in raw.chars() {
+        match (in_quote, c) {
+            (Some(q), ch) if ch == q => {
+                in_quote = None;
+            }
+            (Some(_), ch) => {
+                current.push(ch);
+            }
+            (None, '"' | '\'') => {
+                in_quote = Some(c);
+            }
+            (None, ch) if ch.is_whitespace() => {
+                if !current.is_empty() {
+                    args.push(std::mem::take(&mut current));
+                }
+            }
+            (None, ch) => {
+                current.push(ch);
+            }
+        }
+    }
+
+    if !current.is_empty() {
+        args.push(current);
+    }
+
+    args
+}
 #[tauri::command]
 pub async fn start_aria2_download(
     app: AppHandle,

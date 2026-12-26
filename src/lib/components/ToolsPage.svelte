@@ -171,9 +171,9 @@
             <span>{t('tools.bin_btn')}</span>
           </button>
 
-          <button class="close-btn" onclick={() => closeModal()} title={t('titlebar.close')}>
+         <!-- <button class="close-btn" onclick={() => closeModal()} title={t('titlebar.close')}>
             <X size={16} />
-          </button>
+          </button> -->
         </div>
       </div>
 

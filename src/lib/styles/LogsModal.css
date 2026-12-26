@@ -28,6 +28,7 @@
   overflow: hidden;
   pointer-events: auto;
 }
+
 .modal.closing {
   pointer-events: none;
   opacity: 0;
@@ -381,13 +382,40 @@
 
 .log-row {
   display: grid;
-  grid-template-columns: 78px 54px 115px minmax(0, 1fr) 28px;
+  grid-template-columns: 78px 54px 115px minmax(0, 1fr) 54px;
   align-items: baseline;
   gap: 8px;
-  padding: 6px 18px;
+  padding: 6px 8px 6px 0;
   border-bottom: 1px solid var(--border-subtle);
   cursor: pointer;
   transition: background-color 0.1s;
+}
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.row-del-btn {
+  opacity: 0;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border-radius: 4px;
+  transition: opacity 0.12s, color 0.12s, background-color 0.12s;
+}
+.log-row:hover .row-del-btn {
+  opacity: 1;
+}
+
+.row-del-btn:hover {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.14);
 }
 .log-row:hover {
   background: var(--bg-surface-hover);

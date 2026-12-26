@@ -160,18 +160,6 @@
       style="transform-origin: {originStyle};"
       onclick={(e) => e.stopPropagation()}
     >
-      <div class="modal-header">
-        <div class="title-wrap">
-          <Radar size={16} color="#00aeec" />
-          <span>{t('sniffer.title')}</span>
-          {#if isSniffing}
-            <span class="live-badge">{t('sniffer.listening')}</span>
-          {/if}
-        </div>
-        <button class="close-btn" onclick={closeModal} title={t('about.close')}>
-          <X size={16} />
-        </button>
-      </div>
 
       <div class="bar-row">
         <div class="url-box">

@@ -145,6 +145,9 @@
     return false;
   }
 
+
+
+  
   function buildDirectMediaItem(raw: string): MediaItem {
     const clean = raw.trim();
     const isMagnet = /^magnet:\?/i.test(clean);
@@ -1008,27 +1011,8 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
   }
 
   function handleSidebarSelect(id: string) {
-    showSettings = false;
-    showAbout = false;
-    showTools = false;
-    showSniffer = false;
-    showHelp = false;
-    showLogs = false;
-
-    if (id === 'settings') {
-      showSettings = true;
-    } else if (id === 'info') {
-      showAbout = true;
-    } else if (id === 'tools') {
-      showTools = true;
-    } else if (id === 'sniffer') {
-      showSniffer = true;
-    } else if (id === 'folder') {
+    if (id === 'folder') {
       openDownloadFolder();
-    } else if (id === 'help') {
-      showHelp = true;
-    } else if (id === 'logs') {
-      showLogs = true;
     } else if (id === 'reset') {
       showResetConfirm = true;
     } else {
@@ -1085,7 +1069,15 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
       localStorage.setItem(SEARCH_HIST_KEY, JSON.stringify(searchHistory));
     } catch {}
   }
-
+  async function requeueFromDownload(task: DownloadTask) {
+    if (!task.url) return;
+    if (task.status !== 'completed') {
+      await cancelDownload(task);
+    }
+    searchQuery = task.url;
+    activeSidebar = 'search';
+    handleSearch();
+  }
 
 </script>
 
@@ -1101,8 +1093,13 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
 />
 
 
-    <main class="workspace">
-      {#if activeSidebar === 'search'}
+        <main
+      class="workspace"
+      class:full-bleed={['sniffer', 'logs', 'settings', 'help', 'info', 'tools'].includes(activeSidebar)}
+    >
+      {#key activeSidebar}
+        <div class="workspace-fade">
+          {#if activeSidebar === 'search'}
         <div class="search-bar" class:multiline={isMultilineInput}>
           <div class="search-input-wrap">
             <Link
@@ -1387,12 +1384,13 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
             <div class="center-msg muted">{t('dl.empty.active')}</div>
           {:else}
             {#each queuedList as task (task.taskId)}
-              <DownloadCard
-                {task}
-                onPause={pauseDownload}
-                onResume={resumeDownload}
-                onCancel={cancelDownload}
-              />
+<DownloadCard
+  {task}
+  onPause={pauseDownload}
+  onResume={resumeDownload}
+  onCancel={cancelDownload}
+  onRequeue={requeueFromDownload}
+/>
             {/each}
           {/if}
         </div>
@@ -1440,7 +1438,7 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
           {t('dl.hint')}
         </p>
 
-        <div class="list-area results-list">
+<div class="list-area results-list">
           {#if downloadSubTab === 'downloading'}
             {#if activeDownloads.length === 0}
               <div class="center-msg muted">{t('dl.empty.active')}</div>
@@ -1451,6 +1449,7 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
                   onPause={pauseDownload}
                   onResume={resumeDownload}
                   onCancel={cancelDownload}
+                  onRequeue={requeueFromDownload}
                 />
               {/each}
             {/if}
@@ -1498,20 +1497,65 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
    {:else if activeSidebar === 'source'}
      <SourceViewerPage />
 
-   {:else}
+   {:else if activeSidebar === 'sniffer'}
+     <div class="embedded-page-wrap">
+       <SnifferModal
+         bind:open={() => true, (v) => { if (!v) activeSidebar = 'search'; }}
+         onDownloadStream={handleDownloadSniffedStream}
+       />
+     </div>
+
+   {:else if activeSidebar === 'logs'}
+     <div class="embedded-page-wrap">
+       <LogsModal
+         bind:open={() => true, (v) => { if (!v) activeSidebar = 'search'; }}
+         bind:logs={appLogs}
+         bind:writeFileLog
+       />
+     </div>
+
+   {:else if activeSidebar === 'settings'}
+     <div class="embedded-page-wrap">
+       <SettingsModal
+         bind:open={() => true, (v) => { if (!v) activeSidebar = 'search'; }}
+         onOpenTools={() => (activeSidebar = 'tools')}
+       />
+     </div>
+
+   {:else if activeSidebar === 'help'}
+     <div class="embedded-page-wrap">
+       <YtdlpHelpModal
+         bind:open={() => true, (v) => { if (!v) activeSidebar = 'search'; }}
+       />
+     </div>
+
+   {:else if activeSidebar === 'info'}
+     <div class="embedded-page-wrap">
+       <AboutModal
+         bind:open={() => true, (v) => { if (!v) activeSidebar = 'search'; }}
+       />
+     </div>
+
+   {:else if activeSidebar === 'tools'}
+     <div class="embedded-page-wrap">
+       <ToolsPage
+         bind:open={() => true, (v) => { if (!v) activeSidebar = 'search'; }}
+         bind:tools={binaryTools}
+         onOpenSetup={() => (showToolsSetup = true)}
+       />
+     </div>
+
+      {:else}
         <div class="empty-view">
           Section: <strong>{activeSidebar}</strong>
         </div>
       {/if}
+        </div>
+      {/key}
     </main>
   </div>
 
-
-  <AboutModal bind:open={showAbout} />
   <ErrorToast bind:visible={showError} />
-  <SnifferModal bind:open={showSniffer} onDownloadStream={handleDownloadSniffedStream} />
-  <SettingsModal bind:open={showSettings} onOpenTools={() => (showTools = true)} />
-  <YtdlpHelpModal bind:open={showHelp} />
   <ToolsSetupModal bind:open={showToolsSetup} bind:tools={binaryTools} />
   <YoutubePreviewModal bind:videoId={previewVideoId} title={previewTitle} url={previewUrl} />
 
@@ -1526,8 +1570,6 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
     </div>
   {/if}
 </div>
-
-<LogsModal bind:open={showLogs} bind:logs={appLogs} bind:writeFileLog />
 
 
 {#if showResetConfirm}
@@ -1549,14 +1591,6 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
   </div>
 {/if}
 
-<ToolsPage
-  bind:open={showTools}
-  bind:tools={binaryTools}
-  onOpenSetup={() => {
-    showTools = false;
-    showToolsSetup = true;
-  }}
-/>
 {#if globalTip}
   <div
     class="global-dark-tooltip"
@@ -1567,7 +1601,60 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
 {/if}
 
 
+
 <style>
   @import '$lib/styles/page.css';
+
+  @keyframes gifFadeIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .workspace-fade {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    animation: gifFadeIn 0.45s ease forwards;
+  }
+
+  .embedded-page-wrap {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .embedded-page-wrap :global(> div) {
+    position: relative !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: 100% !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    z-index: 1 !important;
+  }
+
+  .embedded-page-wrap :global(> div > div) {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
 </style>
 

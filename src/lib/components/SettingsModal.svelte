@@ -362,12 +362,12 @@ async function pickCookiesFile() {
       style="transform-origin: {originStyle};"
       onclick={(e) => e.stopPropagation()}
     >
-      <div class="modal-header">
+   <!--   <div class="modal-header">
         <span class="modal-title">{t('settings.title')}</span>
         <button class="close-btn" onclick={closeModal} title={t('titlebar.close')}>
           <X size={16} />
         </button>
-      </div>
+      </div> -->
 
       <div class="modal-body">
         <div class="tabs-col">

@@ -81,7 +81,7 @@
       onclick={(e) => e.stopPropagation()}
     >
       <div class="header">
-        <span>{t('help.title')}</span>
+        <!-- <span>{t('help.title')}</span> -->
 
         <div class="search">
           <Search size={13} color="#9ca3af" />
@@ -99,9 +99,9 @@
           {/if}
         </div>
 
-        <button class="close-btn" onclick={closeModal} title={t('about.close')}>
+     <!--   <button class="close-btn" onclick={closeModal} title={t('about.close')}>
           <X size={16} />
-        </button>
+        </button> -->
       </div>
 
       <pre class="console">{#if matchedLines.length === 0}{t('help.no_matches')}{:else}{#each matchedLines as line, i}{#each splitHighlight(line, filter) as part}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{#if i < matchedLines.length - 1}{'\n'}{/if}{/each}{/if}</pre>

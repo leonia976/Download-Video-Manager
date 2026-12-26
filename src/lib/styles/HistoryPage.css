@@ -7,6 +7,7 @@
   gap: 10px;
   overflow: hidden;
   color: var(--text-primary);
+  animation: gifFadeIn 0.45s ease forwards;
 }
 .top-bar {
   display: flex;
@@ -340,4 +341,12 @@
 .clear-search-x:hover {
   color: var(--text-primary);
   background: var(--border-subtle);
+}
+@keyframes gifFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }

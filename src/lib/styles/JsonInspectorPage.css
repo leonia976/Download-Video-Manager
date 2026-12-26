@@ -9,6 +9,18 @@
   box-sizing: border-box;
   overflow: hidden;
   color: var(--text-primary);
+  animation: gifFadeIn 0.45s ease forwards;
+}
+
+
+@keyframes gifFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes gifFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .insp-card {
@@ -174,6 +186,7 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
 .code-f-bar {
   display: flex;
   align-items: center;

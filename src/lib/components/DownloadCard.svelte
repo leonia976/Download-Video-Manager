@@ -9,7 +9,8 @@
     CheckCircle2,
     AlertCircle,
     PlaySquare,
-    Package
+    Package,
+	RotateCcw
   } from '@lucide/svelte';
   import { t } from '$lib/i18n.svelte';
 
@@ -33,12 +34,14 @@
     task,
     onPause,
     onResume,
-    onCancel
+    onCancel,
+    onRequeue
   }: {
     task: DownloadTask;
     onPause?: (task: DownloadTask) => void;
     onResume?: (task: DownloadTask) => void;
     onCancel?: (task: DownloadTask) => void;
+    onRequeue?: (task: DownloadTask) => void;
   } = $props();
 
   let copied = $state(false);
@@ -121,6 +124,7 @@
   }
 </script>
 <!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="dl-card" class:paused={task.status === 'paused'} ondblclick={handleDoubleClick}>
   <div class="thumb">
     {#if task.thumbnail === 'aria2c-file'}
@@ -150,6 +154,21 @@
       </span>
       <div class="right-controls">
         <span class="fmt-tag">{task.formatLabel}</span>
+
+        {#if onRequeue}
+          <button
+            type="button"
+            class="ctrl-btn"
+            onclick={(e) => {
+              e.stopPropagation();
+              onRequeue(task);
+            }}
+            ondblclick={(e) => e.stopPropagation()}
+            title="Ricarica e scegli un altro formato"
+          >
+            <RotateCcw size={13} />
+          </button>
+        {/if}
 
         <button
           type="button"
@@ -288,7 +307,7 @@
     color: var(--accent, #38bdf8);
     border: 1px solid rgba(56, 189, 248, 0.25);
   }
-    :global([data-theme='light']) .stats-res-pill {
+  :global([data-theme='light']) .stats-res-pill {
     background: #e0f2fe;
     color: #0369a1;
     border-color: #7dd3fc;

@@ -27,16 +27,27 @@
     ) => void;
   } = $props();
 
-
   const STORAGE_URL_KEY = 'dvm_inspector_last_url';
   const STORAGE_CODE_KEY = 'dvm_inspector_last_code';
+  const SESSION_JSON_KEY = 'dvm_inspector_last_json';
+
+  const initialRaw =
+    typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(SESSION_JSON_KEY) || '' : '';
 
   let url = $state(typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_URL_KEY) || '' : '');
   let mode = $state<'single' | 'playlist'>('single');
   let loading = $state(false);
   let errorMsg = $state('');
-  let rawJson = $state('');
-  let parsedData = $state<any>(null);
+  let rawJson = $state(initialRaw);
+  let parsedData = $state<any>(
+    (() => {
+      try {
+        return initialRaw ? JSON.parse(initialRaw) : null;
+      } catch {
+        return null;
+      }
+    })()
+  );
   let viewMode = $state<'table' | 'json'>('table');
   let formatCode = $state(typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_CODE_KEY) || '' : '');
   let copiedJson = $state(false);
@@ -50,6 +61,16 @@
   $effect(() => {
     try {
       localStorage.setItem(STORAGE_CODE_KEY, formatCode);
+    } catch {}
+  });
+
+  $effect(() => {
+    try {
+      if (rawJson) {
+        sessionStorage.setItem(SESSION_JSON_KEY, rawJson);
+      } else {
+        sessionStorage.removeItem(SESSION_JSON_KEY);
+      }
     } catch {}
   });
 
@@ -106,7 +127,7 @@
     if (!hasV && hasA) return 'audio-only';
     return null;
   });
-  
+
   const KNOWN_YT_FORMATS: Record<string, string> = {
     '160': '144P AVC1',
     '278': '144P VP9',
@@ -173,6 +194,7 @@
 
     return labels.length > 0 ? labels.join(' + ') : formatCode.trim();
   });
+
 
 
 
@@ -255,6 +277,30 @@
     } catch {}
   }
 
+  function getBestThumbnail(data: any, rawUrl: string): string {
+    if (data?.thumbnail) return data.thumbnail;
+    if (Array.isArray(data?.thumbnails) && data.thumbnails.length > 0) {
+      const last = data.thumbnails[data.thumbnails.length - 1];
+      if (last?.url) return last.url;
+    }
+    if (Array.isArray(data?.entries) && data.entries.length > 0) {
+      const first = data.entries[0];
+      if (first?.thumbnail) return first.thumbnail;
+      if (Array.isArray(first?.thumbnails) && first.thumbnails.length > 0) {
+        return first.thumbnails[first.thumbnails.length - 1]?.url || '';
+      }
+    }
+    // Fallback immediato per YouTube anche se non hai premuto "-j" prima
+    const ytMatch = rawUrl.match(
+      /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
+    );
+    if (ytMatch?.[1]) {
+      const host = ['i', 'ytimg', 'com'].join('.');
+     return 'https:' + '//' + host + '/vi/' + ytMatch[1] + '/hqdefault.jpg';
+    }
+    return '';
+  }
+
   async function runInspect() {
     const cleanUrl = url.trim();
     if (!cleanUrl || loading) return;
@@ -283,6 +329,9 @@
     parsedData = null;
     errorMsg = '';
     formatCode = '';
+    try {
+      sessionStorage.removeItem(SESSION_JSON_KEY);
+    } catch {}
   }
 
   async function copyFullJson() {
@@ -398,8 +447,8 @@
           onDownloadWithFormat(
             url.trim(),
             formatCode.trim(),
-            parsedData?.title,
-            parsedData?.thumbnail,
+            parsedData?.title || parsedData?.entries?.[0]?.title,
+            getBestThumbnail(parsedData, url.trim()),
             selectedFormatLabel
           )}
       >

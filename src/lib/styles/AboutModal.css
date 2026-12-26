@@ -16,7 +16,7 @@
     position: relative;
     width: 440px;
     max-width: 92vw;
-    background: var(--bg-input);
+    background: transparent;
     border: 1px solid var(--border-main);
     border-radius: 12px;
     box-shadow: 0 12px 36px rgba(0, 0, 0, 0.7);
@@ -26,8 +26,9 @@
     align-items: center;
     gap: 18px;
     will-change: transform, opacity;
-    animation: gifScaleIn 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
   }
+/*    animation: gifScaleIn 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;*/
+  
   .modal.closing {
     animation: gifScaleOut 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
   }
@@ -66,24 +67,6 @@
       opacity: 0;
       transform: scale(0.15);
     }
-  }
-
-  .close-btn {
-    position: absolute;
-    top: 14px;
-    right: 14px;
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    padding: 4px;
-    border-radius: 6px;
-    display: flex;
-    transition: all 0.12s;
-  }
-  .close-btn:hover {
-    background: var(--border-main);
-    color: var(--text-primary);
   }
 
   .hero {
