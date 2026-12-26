@@ -164,11 +164,12 @@
               onRequeue(task);
             }}
             ondblclick={(e) => e.stopPropagation()}
-            title="Ricarica e scegli un altro formato"
+            title={t('dl.requeue_tip')}
           >
             <RotateCcw size={13} />
           </button>
         {/if}
+
 
         <button
           type="button"
