@@ -8,6 +8,7 @@ export interface LanguagePack {
 
 export const defaultEnglishStrings: Record<string, string> = {
   // Sidebar & Navigation
+    'dl.requeue_tip': 'Reload and choose another format',
 	'cookies.tab_sets': 'Sets',
 	'cookies.tab_sites': 'Sites',
 	'cookies.session': 'Session',
