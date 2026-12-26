@@ -4,10 +4,18 @@
 # DVM — Desktop Video & Media Downloader
 
 <p align="center">
-  <img width="1313" height="875" alt="dvm_n5fnfmXVkw" src="https://github.com/user-attachments/assets/37881a39-bef0-49eb-a185-304883f9df6f" />
+<img width="975" height="611" alt="dvm_YYkSDF5skd" src="https://github.com/user-attachments/assets/2074ae8e-3b6d-4ace-bcaf-fa2fff131903" />
+<img width="975" height="611" alt="dvm_WhWDQEc1F3" src="https://github.com/user-attachments/assets/ef35d712-3af6-41e3-89cc-3d9e3639fe51" />
+<img width="975" height="611" alt="dvm_sTvfBy6XOd" src="https://github.com/user-attachments/assets/25729bc3-7395-4789-8179-56ceffe4e9e1" />
+<img width="975" height="611" alt="dvm_PwQLm4K0vD" src="https://github.com/user-attachments/assets/8613ca26-b4f8-478e-9433-0b00a7271ecc" />
+<img width="975" height="611" alt="dvm_P0mLdfTNxC" src="https://github.com/user-attachments/assets/9caad69d-9ca3-4391-96f8-ba92a590ab52" />
+<img width="975" height="611" alt="dvm_DwEWiafqT4" src="https://github.com/user-attachments/assets/a1b5acb1-4597-4ff8-89fa-9960cebdec13" />
+<img width="975" height="611" alt="dvm_azAH9eRLN0" src="https://github.com/user-attachments/assets/89e803d6-5123-419a-a490-423884dbfa05" />
+<img width="975" height="611" alt="dvm_aUKn1yik76" src="https://github.com/user-attachments/assets/dfb84bb2-08ec-46ba-8757-86b445075334" />
+<img width="975" height="611" alt="dvm_aFeA6qqC6w" src="https://github.com/user-attachments/assets/c0e3fc96-7147-4b60-b0ea-23eca5dc3722" />
+<img width="975" height="611" alt="dvm_7FgUFvet4E" src="https://github.com/user-attachments/assets/389919f1-cfb4-4f12-a0e7-1a52f7a36a94" />
+<img width="975" height="611" alt="dvm_0LHHrZCJb2" src="https://github.com/user-attachments/assets/99fc7ea6-2dad-4904-844c-949f6c62e3f8" />
 
-  <img width="1188" height="850" alt="dvm_Gljv4ZeDO8" src="https://github.com/user-attachments/assets/4c5ced42-c4a5-404c-964b-3aa88676a10c" 
-/>
 </p>
 
 **DVM** è un'applicazione desktop moderna, veloce e leggera per Windows costruita con **Tauri v2 (Rust)** e **Svelte 5 (TypeScript)**. Offre un'interfaccia grafica completa e intuitiva per cercare, analizzare, ispezionare e scaricare video, audio, sottotitoli e playlist da YouTube e da centinaia di altre piattaforme tramite **yt-dlp**, **FFmpeg** e **aria2c**.
