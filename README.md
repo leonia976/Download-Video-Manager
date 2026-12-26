@@ -1,6 +1,4 @@
->update 2 cockies+search torrent+internet achive+github+p2p+lng fix
 
->update 1 cockies+search torrent+internet achive+github+p2p
 # DVM — Desktop Video & Media Downloader
 
 <p align="center">
