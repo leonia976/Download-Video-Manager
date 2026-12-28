@@ -6,23 +6,23 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
   /* Sfondi estratti dall'immagine (Grafite Opaco + Nero Profondo + Divisore Chiaro) */
-  --bg-sidebar: #181818;
-  --bg-app: #181818;
-  --bg-surface: #202020;
-  --bg-surface-hover: #292929;
-  --bg-elevated: #323232;
-  --bg-card: #202020;
-  --bg-input: #1b1b1b;
+  --bg-sidebar: #15130F;
+  --bg-app: #15130F;
+  --bg-surface: #15130F;
+  --bg-surface-hover: #1E1C18;
+  --bg-elevated: #15130F;
+  --bg-card: #1E1C18;
+  --bg-input: #15130F;
 
   /* Bordi e linea separatrice nitida come nell'immagine */
-  --border-subtle: #2e2e2e;
-  --border-main: #4a4a4a;
-  --border-strong: #6e6e6e;
+  --border-subtle: #2A2620;
+  --border-main: #3D3A35;
+  --border-strong: #2A2620;
 
   /* Testi */
-  --text-primary: #f4f4f5;
-  --text-secondary: #e4e4e7;
-  --text-muted: #a1a1aa;
+  --text-primary: #D3D3D3;
+  --text-secondary: #9C9384;
+  --text-muted: #9C9384;
   --text-faint: #787878;
   --text-dim: #585858;
 

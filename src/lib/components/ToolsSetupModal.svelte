@@ -152,13 +152,17 @@
         </button>
 
       {:else}
-        <div class="card-header">
-          <div class="icon-badge"><Sparkles size={18} color="#18191c" /></div>
-          <div>
-            <h3>{t('setup.config_title')}</h3>
-            <p>{t('setup.config_subtitle')}</p>
-          </div>
-        </div>
+<div class="card-header">
+  <div class="icon-badge"><Sparkles size={18} color="#18191c" /></div>
+  <div>
+    <h3>{t('setup.config_title')}</h3>
+    <p>{t('setup.config_subtitle')}</p>
+  </div>
+  <button class="close-btn" onclick={() => (open = false)}>
+  <X size={18} />
+</button>
+
+</div>
 
         <div class="overall-box">
           <div class="overall-top">
@@ -217,5 +221,30 @@
 
 <style>
   @import '$lib/styles/ToolsSetupModal.css';
+  .card-header {
+  display: flex;
+  align-items: flex-start; /* Allinea l'icona X al bordo superiore */
+  gap: 12px;
+}
+
+.close-btn {
+  margin-left: auto; /* Spinge il pulsante completamente a destra */
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.close-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+}
+
 </style>
 

@@ -46,7 +46,7 @@
 
     getVersion()
       .then((v) => (appVersion = v))
-      .catch(() => (appVersion = '1.5.0'));
+      .catch(() => (appVersion = '2.0.0'));
 
     loadCreator();
     window.addEventListener('storage', loadCreator);
