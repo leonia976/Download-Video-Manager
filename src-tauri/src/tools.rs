@@ -26,8 +26,21 @@ pub struct ToolProgressPayload {
     pub message: String,
 }
 
-fn get_bin_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+pub fn get_bin_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let base = if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            if exe_dir.join("portable.txt").exists() || exe_dir.join("bin").exists() {
+                exe_dir.to_path_buf()
+            } else {
+                app.path().app_local_data_dir().map_err(|e| e.to_string())?
+            }
+        } else {
+            app.path().app_local_data_dir().map_err(|e| e.to_string())?
+        }
+    } else {
+        app.path().app_local_data_dir().map_err(|e| e.to_string())?
+    };
+
     let bin_dir = base.join("bin");
     if !bin_dir.exists() {
         fs::create_dir_all(&bin_dir).map_err(|e| e.to_string())?;
@@ -115,7 +128,7 @@ fn read_binary_version(id: &str, path: &Path) -> String {
 pub fn get_default_download_dir(app: AppHandle) -> Result<String, String> {
     let dir = app.path().download_dir().unwrap_or_else(|_| {
         app.path()
-            .app_data_dir()
+            .app_local_data_dir()
             .unwrap_or_default()
             .join("download")
     });
@@ -150,6 +163,7 @@ pub async fn check_all_tools(app: AppHandle) -> Result<Vec<ToolStatus>, String> 
 
     Ok(results)
 }
+
 #[tauri::command]
 pub async fn install_all_tools(
     app: AppHandle,
@@ -162,6 +176,7 @@ pub async fn install_all_tools(
         crate::py_worker::restart_worker();
         let _ = fs::remove_dir_all(&bin_dir);
         fs::create_dir_all(&bin_dir).map_err(|e| e.to_string())?;
+        crate::sync_ytdlp_plugins(&app);
     }
 
     let client = reqwest::Client::builder()
@@ -231,7 +246,6 @@ pub async fn install_all_tools(
 
     Ok(())
 }
-
 async fn download_with_progress(
     app: &AppHandle,
     client: &reqwest::Client,
@@ -311,6 +325,7 @@ async fn download_with_progress(
     crate::push_log(app, "ERROR", "tools", &format!("Download failed for {}: {}", id, last_err), true);
     Err(last_err)
 }
+
 fn extract_exe_from_zip(
     zip_bytes: &[u8],
     target_filename: &str,
@@ -384,7 +399,6 @@ pub async fn install_or_update_python_worker(
     } else {
         String::new()
     };
-
     if resolved_whl.is_empty() {
         if let Ok(resp) = client.get(pypi_url).send().await {
             if let Ok(json) = resp.json::<serde_json::Value>().await {
@@ -434,6 +448,7 @@ pub async fn install_or_update_python_worker(
     crate::push_log(app, "INFO", "tools", "Python embeddable worker installed/updated", true);
     Ok(())
 }
+
 fn emit_state(app: &AppHandle, id: &str, status: &str, progress: u8, message: &str) {
     let _ = app.emit(
         "tool-progress",
@@ -453,8 +468,7 @@ pub async fn update_ytdlp(
 ) -> Result<String, String> {
     let is_nightly = nightly.unwrap_or(false);
     crate::push_log(&app, "INFO", "tools", &format!("Updating yt-dlp (nightly={})", is_nightly), true);
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let bin_dir = base.join("bin");
+    let bin_dir = get_bin_dir(&app)?;
     let ytdlp = bin_dir.join("yt-dlp.exe");
     let deno = bin_dir.join("deno.exe");
 

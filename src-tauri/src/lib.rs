@@ -107,7 +107,6 @@ fn is_portable_mode() -> bool {
         })
         .unwrap_or(true)
 }
-
 #[tauri::command]
 fn cleanup_portable_data(app: AppHandle) -> Result<(), String> {
     push_log(&app, "WARN", "app", "Portable data reset initiated by user", true);
@@ -166,6 +165,33 @@ fn cleanup_portable_data(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn copy_dir_all(src: impl AsRef<std::path::Path>, dst: impl AsRef<std::path::Path>) -> std::io::Result<()> {
+    fs::create_dir_all(&dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            copy_dir_all(entry.path(), dst.as_ref().join(entry.file_name()))?;
+        } else {
+            fs::copy(entry.path(), dst.as_ref().join(entry.file_name()))?;
+        }
+    }
+    Ok(())
+}
+
+pub fn sync_ytdlp_plugins(app: &tauri::AppHandle) {
+    if let Ok(res_dir) = app.path().resource_dir() {
+        let src_plugins = res_dir.join("yt-dlp-plugins");
+        if src_plugins.exists() {
+            if let Ok(bin_dir) = tools::get_bin_dir(app) {
+                let dst_plugins = bin_dir.join("yt-dlp-plugins");
+                if let Err(e) = copy_dir_all(&src_plugins, &dst_plugins) {
+                    push_log(app, "WARN", "app", &format!("Failed to sync yt-dlp-plugins: {}", e), true);
+                }
+            }
+        }
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct LanguagePack {
     pub code: String,
@@ -179,13 +205,13 @@ fn get_languages_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, Strin
             if exe_dir.join("portable.txt").exists() || exe_dir.join("bin").exists() {
                 exe_dir.to_path_buf()
             } else {
-                app.path().app_data_dir().map_err(|e| e.to_string())?
+                app.path().app_local_data_dir().map_err(|e| e.to_string())?
             }
         } else {
-            app.path().app_data_dir().map_err(|e| e.to_string())?
+            app.path().app_local_data_dir().map_err(|e| e.to_string())?
         }
     } else {
-        app.path().app_data_dir().map_err(|e| e.to_string())?
+        app.path().app_local_data_dir().map_err(|e| e.to_string())?
     };
 
     let lang_dir = base_dir.join("languages");
@@ -216,7 +242,6 @@ fn list_custom_languages(app: tauri::AppHandle) -> Result<Vec<LanguagePack>, Str
     packs.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     Ok(packs)
 }
-
 #[tauri::command]
 fn import_language_file(app: tauri::AppHandle, source_path: String) -> Result<LanguagePack, String> {
     let content = std::fs::read_to_string(&source_path)
@@ -266,6 +291,7 @@ fn export_language_template(dest_path: String, json_content: String) -> Result<(
     std::fs::write(&dest_path, json_content)
         .map_err(|e| format!("Failed to export template: {}", e))
 }
+
 #[tauri::command]
 fn save_text_file(dest_path: String, content: String) -> Result<(), String> {
     std::fs::write(&dest_path, content).map_err(|e| format!("Save error: {}", e))
@@ -282,6 +308,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            sync_ytdlp_plugins(app.handle());
             push_log(app.handle(), "INFO", "app", "DVM initialized and ready", true);
 
             use tauri::menu::{Menu, MenuItem};

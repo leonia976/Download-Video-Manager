@@ -4,14 +4,15 @@ use serde_json::Value;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
 const WORKER_SCRIPT: &str = r#"
 import sys, json, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'yt_dlp_pkg'))
+base_dir = os.path.dirname(__file__)
+sys.path.insert(0, os.path.join(base_dir, 'yt_dlp_pkg'))
 import yt_dlp
 
 def handle(req):
@@ -20,6 +21,7 @@ def handle(req):
     cookies_browser = req.get('cookies_browser', '')
     cookies_file = req.get('cookies_file', '')
     deno_path = req.get('deno_path', '')
+    plugins_dir = req.get('plugins_dir', '')
     playlist_end = req.get('playlist_end', 0)
 
     opts = {
@@ -29,6 +31,8 @@ def handle(req):
         'extract_flat': 'in_playlist' if flat else False,
         'skip_download': True,
     }
+    if plugins_dir and os.path.exists(plugins_dir):
+        opts['plugin_dirs'] = [plugins_dir]
     if playlist_end > 0:
         opts['playlistend'] = playlist_end
     if deno_path and os.path.exists(deno_path):
@@ -65,7 +69,6 @@ struct WorkerProcess {
 
 static PY_WORKER: LazyLock<Mutex<Option<WorkerProcess>>> = LazyLock::new(|| Mutex::new(None));
 
-
 #[derive(Serialize)]
 struct WorkerRequest<'a> {
     url: &'a str,
@@ -73,6 +76,7 @@ struct WorkerRequest<'a> {
     cookies_browser: &'a str,
     cookies_file: &'a str,
     deno_path: &'a str,
+    plugins_dir: &'a str,
     playlist_end: usize,
 }
 
@@ -84,8 +88,8 @@ struct WorkerResponse {
 }
 
 pub fn get_python_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    Ok(base.join("bin").join("python"))
+    let bin_dir = crate::tools::get_bin_dir(app)?;
+    Ok(bin_dir.join("python"))
 }
 
 pub fn is_python_worker_installed(app: &AppHandle) -> bool {
@@ -101,7 +105,6 @@ pub fn restart_worker() {
         let _ = wp.child.kill();
     }
 }
-
 pub fn query_ytdlp(
     app: &AppHandle,
     url: &str,
@@ -114,15 +117,12 @@ pub fn query_ytdlp(
         return None;
     }
 
-    let py_dir = get_python_dir(app).ok()?;
+    let bin_dir = crate::tools::get_bin_dir(app).ok()?;
+    let py_dir = bin_dir.join("python");
     let py_exe = py_dir.join("python.exe");
     let worker_py = py_dir.join("dvm_worker.py");
-    let deno_path = app
-        .path()
-        .app_data_dir()
-        .ok()
-        .map(|b| b.join("bin").join("deno.exe"))
-        .unwrap_or_default();
+    let deno_path = bin_dir.join("deno.exe");
+    let plugins_dir = bin_dir.join("yt-dlp-plugins");
 
     let _ = std::fs::write(&worker_py, WORKER_SCRIPT);
 
@@ -165,6 +165,7 @@ pub fn query_ytdlp(
         cookies_browser: c_browser,
         cookies_file: c_file,
         deno_path: &deno_path.to_string_lossy(),
+        plugins_dir: &plugins_dir.to_string_lossy(),
         playlist_end,
     };
 

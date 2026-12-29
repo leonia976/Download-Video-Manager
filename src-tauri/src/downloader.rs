@@ -14,7 +14,6 @@ use std::os::windows::process::CommandExt;
 static ACTIVE_TASKS: LazyLock<Mutex<HashMap<String, u32>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static TASK_ACTIONS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-
 #[derive(Serialize, Clone)]
 pub struct DownloadProgressPayload {
     pub task_id: String,
@@ -30,7 +29,6 @@ pub struct DownloadProgressPayload {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct DownloadSettings {
-
     pub video: bool,
     pub audio: bool,
     pub container: String,
@@ -73,9 +71,6 @@ pub struct HistoryEntry {
     pub timestamp: String,
 }
 
-
-
-
 fn resolve_real_path(raw: &str) -> String {
     let clean = raw.trim().trim_matches('"');
     if clean.is_empty() {
@@ -108,6 +103,7 @@ fn resolve_real_path(raw: &str) -> String {
 
     clean.to_string()
 }
+
 #[tauri::command]
 pub async fn start_media_download(
     app: AppHandle,
@@ -118,14 +114,12 @@ pub async fn start_media_download(
     use_aria2c: bool,
     settings: DownloadSettings,
 ) -> Result<(), String> {
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let bin_dir = base.join("bin");
+    let bin_dir = crate::tools::get_bin_dir(&app)?;
     let ytdlp = bin_dir.join("yt-dlp.exe");
 
     if !ytdlp.exists() {
         return Err("yt-dlp.exe not found. Please install the components from Tools first.".into());
     }
-
     {
         let mut actions = TASK_ACTIONS.lock().unwrap();
         actions.remove(&task_id);
@@ -238,8 +232,6 @@ pub async fn start_media_download(
             "-o".to_string(),
             output_template,
         ];
-
-
         if let Some(ref limit) = settings.speed_limit {
             if !limit.is_empty() && limit != "0" {
                 args.push("--limit-rate".to_string());
@@ -379,7 +371,6 @@ pub async fn start_media_download(
             args.push(format!("*{}-{}", s, e));
             args.push("--force-keyframes-at-cuts".to_string());
         }
-
         let enable_aria2c = settings.use_aria2c.unwrap_or(use_aria2c);
         let is_youtube = url.contains("youtube.com") || url.contains("youtu.be");
 
@@ -519,7 +510,6 @@ pub async fn start_media_download(
         }
         let status = child.wait();
         let last_stderr = stderr_handle.join().unwrap_or_default();
-
         {
             let mut map = ACTIVE_TASKS.lock().unwrap();
             map.remove(&tid);
@@ -731,7 +721,7 @@ pub fn kill_all_active_downloads() {
 
 #[tauri::command]
 pub fn save_download_history(app: AppHandle, entries: Vec<HistoryEntry>) -> Result<(), String> {
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let base = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
     let history_file = base.join("history.json");
     let json = serde_json::to_string_pretty(&entries).map_err(|e| e.to_string())?;
@@ -741,7 +731,7 @@ pub fn save_download_history(app: AppHandle, entries: Vec<HistoryEntry>) -> Resu
 
 #[tauri::command]
 pub fn load_download_history(app: AppHandle) -> Result<Vec<HistoryEntry>, String> {
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let base = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     let history_file = base.join("history.json");
     if !history_file.exists() {
         return Ok(Vec::new());
@@ -801,6 +791,7 @@ fn parse_custom_args(raw: &str) -> Vec<String> {
 
     args
 }
+
 #[tauri::command]
 pub async fn start_aria2_download(
     app: AppHandle,
@@ -808,7 +799,7 @@ pub async fn start_aria2_download(
     url: String,
     output_dir: String,
 ) -> Result<(), String> {
-    let bin_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("bin");
+    let bin_dir = crate::tools::get_bin_dir(&app)?;
     let aria2_path = bin_dir.join("aria2c.exe");
 
     if !aria2_path.exists() {
