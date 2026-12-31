@@ -1,0 +1,49 @@
+{
+  "$schema": "https://tauri.app",
+  "productName": "DvM",
+  "version": "1.8.5",
+  "identifier": "DvM",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Download Video Manager",
+        "width": 1180,
+        "height": 740,
+        "minWidth": 920,
+        "minHeight": 600,
+        "center": true,
+        "resizable": true,
+        "decorations": false,
+        "theme": "Dark",
+        "backgroundColor": "#090d16"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+	"targets": [],
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+"resources": {
+  "../trackers.txt": "trackers.txt",
+  "../lng/": "languages/",
+  "../plugins/": "bin/yt-dlp-plugins/"
+}
+  }
+}
+

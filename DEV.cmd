@@ -1,1 +1,2 @@
 pnpm tauri dev
+pause
