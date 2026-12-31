@@ -829,6 +829,10 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
 
     const baseSettings = getSavedSettings();
     const hasCustomSubs = task.customSubs && task.customSubs.length > 0;
+    const safeTitle =
+      task.title && task.title.trim() !== '' && task.title.trim() !== task.url
+        ? task.title.trim()
+        : '';
 
     invoke('start_media_download', {
       taskId: task.taskId,
@@ -836,6 +840,7 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
       formatId: task.formatId,
       outputDir: downloadPath,
       useAria2c: ariaEnabled,
+      customTitle: safeTitle,
       settings: {
         ...baseSettings,
         embed_subs: hasCustomSubs ? true : baseSettings.embed_subs,
@@ -849,6 +854,8 @@ const items = await invoke<MediaItem[]>('extract_media_info', {
       );
     });
   }
+
+
 
 
   async function queueDownload(
