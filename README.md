@@ -4,17 +4,15 @@
 # DVM — Desktop Video & Media Downloader
 
 <p align="center">
-<img width="975" height="611" alt="dvm_YYkSDF5skd" src="https://github.com/user-attachments/assets/2074ae8e-3b6d-4ace-bcaf-fa2fff131903" />
-<img width="975" height="611" alt="dvm_WhWDQEc1F3" src="https://github.com/user-attachments/assets/ef35d712-3af6-41e3-89cc-3d9e3639fe51" />
-<img width="975" height="611" alt="dvm_sTvfBy6XOd" src="https://github.com/user-attachments/assets/25729bc3-7395-4789-8179-56ceffe4e9e1" />
-<img width="975" height="611" alt="dvm_PwQLm4K0vD" src="https://github.com/user-attachments/assets/8613ca26-b4f8-478e-9433-0b00a7271ecc" />
-<img width="975" height="611" alt="dvm_P0mLdfTNxC" src="https://github.com/user-attachments/assets/9caad69d-9ca3-4391-96f8-ba92a590ab52" />
-<img width="975" height="611" alt="dvm_DwEWiafqT4" src="https://github.com/user-attachments/assets/a1b5acb1-4597-4ff8-89fa-9960cebdec13" />
-<img width="975" height="611" alt="dvm_azAH9eRLN0" src="https://github.com/user-attachments/assets/89e803d6-5123-419a-a490-423884dbfa05" />
-<img width="975" height="611" alt="dvm_aUKn1yik76" src="https://github.com/user-attachments/assets/dfb84bb2-08ec-46ba-8757-86b445075334" />
-<img width="975" height="611" alt="dvm_aFeA6qqC6w" src="https://github.com/user-attachments/assets/c0e3fc96-7147-4b60-b0ea-23eca5dc3722" />
-<img width="975" height="611" alt="dvm_7FgUFvet4E" src="https://github.com/user-attachments/assets/389919f1-cfb4-4f12-a0e7-1a52f7a36a94" />
-<img width="975" height="611" alt="dvm_0LHHrZCJb2" src="https://github.com/user-attachments/assets/99fc7ea6-2dad-4904-844c-949f6c62e3f8" />
+<img width="1475" height="925" alt="DvM_VO0Hyk3nvy" src="https://github.com/user-attachments/assets/a3f25595-cccb-4ead-af7c-b095b6fdcd35" />
+<img width="1475" height="925" alt="DvM_SgSLMkIE2z" src="https://github.com/user-attachments/assets/f0742e5d-5de7-4309-a440-d0320c834138" />
+<img width="1475" height="925" alt="DvM_NCI6r7PVq8" src="https://github.com/user-attachments/assets/1f12efaf-7fe4-4588-89a6-eaa59113c036" />
+<img width="1475" height="925" alt="DvM_liQRVR9lOh" src="https://github.com/user-attachments/assets/aa14d3a6-fd70-428c-8fef-bd062aa3cedf" />
+<img width="1475" height="925" alt="DvM_k0ydarJz1M" src="https://github.com/user-attachments/assets/bbad4620-15ec-46fa-a199-144c7b4de3a1" />
+<img width="1475" height="925" alt="DvM_fDDAQKUfcG" src="https://github.com/user-attachments/assets/aa9bf09a-b73b-4301-9803-dcdad2927208" />
+<img width="1475" height="925" alt="DvM_EDGAafBR0l" src="https://github.com/user-attachments/assets/fd3793fc-afb1-4db7-b684-00cf717fcb73" />
+<img width="1475" height="925" alt="DvM_E2knpt70oK" src="https://github.com/user-attachments/assets/68ab1d5f-aa38-412b-bd56-d544c9985178" />
+<img width="1475" height="925" alt="DvM_3mZCGzGjOu" src="https://github.com/user-attachments/assets/eed7bb55-f651-4771-8391-1a05668a72b6" />
 
 </p>
 
