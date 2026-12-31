@@ -60,7 +60,7 @@ async fn extract_frame_ffmpeg(app: &AppHandle, stream_url: &str, referer: &str) 
     let url_owned = stream_url.to_string();
     let ref_owned = referer.to_string();
 
-    tauri::async_runtime::spawn_blocking(move || {
+    let task = tauri::async_runtime::spawn_blocking(move || {
         let mut cmd = Command::new(&ffmpeg);
         let mut headers = String::from("User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n");
         if !ref_owned.is_empty() {
@@ -97,11 +97,15 @@ async fn extract_frame_ffmpeg(app: &AppHandle, stream_url: &str, referer: &str) 
         }
 
         Some(format!("data:image/jpeg;base64,{}", encode_base64(&out.stdout)))
-    })
-    .await
-    .ok()
-    .flatten()
+    });
+
+    // Timeout lato Rust (6 secondi): non blocca l'app e lascia funzionare FFmpeg normalmente
+    match tokio::time::timeout(std::time::Duration::from_secs(6), task).await {
+        Ok(Ok(res)) => res,
+        _ => None,
+    }
 }
+
 
 async fn inspect_hls(url: &str, referer: &str) -> Option<(bool, Vec<StreamVariant>)> {
     let client = reqwest::Client::builder()
@@ -169,6 +173,25 @@ async fn inspect_hls(url: &str, referer: &str) -> Option<(bool, Vec<StreamVarian
     None
 }
 
+fn clean_stream_title(raw_title: &str, referer: &str) -> String {
+    let trimmed = raw_title.trim();
+    if !trimmed.is_empty()
+        && !trimmed.starts_with("DVM_SNIFF:")
+        && trimmed != "Sniffer Background"
+        && trimmed != "about:blank"
+    {
+        return trimmed.to_string();
+    }
+
+    if let Ok(parsed) = tauri::Url::parse(referer) {
+        if let Some(host) = parsed.host_str() {
+            return format!("Video - {}", host.trim_start_matches("www."));
+        }
+    }
+
+    "Stream Web".to_string()
+}
+
 #[tauri::command]
 pub fn report_sniffed_stream(
     _app: AppHandle,
@@ -178,11 +201,11 @@ pub fn report_sniffed_stream(
     _title: String,
 ) {
 }
-
 #[tauri::command]
 pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window("sniffer-win") {
-        let _ = existing.close();
+        let _ = existing.eval("window.location.replace('about:blank');");
+        let _ = existing.destroy();
     }
 
     let parsed = tauri::Url::parse(&target_url)
@@ -196,7 +219,29 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
   window.__dvmSnifferInstalled = true;
   const seen = new Set();
   const queue = [];
-  let origTitle = document.title || 'Stream Web';
+
+  function findBestTitle() {
+    try {
+      const docs = [document];
+      try {
+        if (window.top && window.top.document && window.top.document !== document) {
+          docs.unshift(window.top.document);
+        }
+      } catch {}
+
+      for (const d of docs) {
+        const meta = d.querySelector('meta[property="og:title"], meta[name="og:title"], meta[name="twitter:title"], meta[property="twitter:title"]');
+        const metaText = meta && meta.getAttribute('content');
+        if (metaText && metaText.trim() && !metaText.startsWith('DVM_SNIFF:')) {
+          return metaText.trim();
+        }
+        if (d.title && d.title.trim() && !d.title.startsWith('DVM_SNIFF:') && d.title !== 'Sniffer Background') {
+          return d.title.trim();
+        }
+      }
+    } catch {}
+    return '';
+  }
 
   function findThumbnail() {
     try {
@@ -230,18 +275,19 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
 
   function enqueue(rawUrl) {
     try {
+      if (queue.length > 40) return;
       const absUrl = new URL(rawUrl, window.location.href).href;
       if (seen.has(absUrl)) return;
       const kind = classify(absUrl);
       if (!kind) return;
       seen.add(absUrl);
-      let pageTitle = origTitle;
-      try {
-        const t = (window.top && window.top.document.title) || document.title;
-        if (t && !t.startsWith('DVM_SNIFF:')) pageTitle = t;
-      } catch {}
+
+      const pageTitle = findBestTitle();
       const thumb = findThumbnail();
-      queue.push(JSON.stringify({ u: absUrl, k: kind, r: window.location.href, t: pageTitle, img: thumb }));
+      let ref = window.location.href;
+      try { if (window.top && window.top.location.href) ref = window.top.location.href; } catch {}
+
+      queue.push(JSON.stringify({ u: absUrl, k: kind, r: ref, t: pageTitle, img: thumb }));
     } catch {}
   }
 
@@ -253,7 +299,7 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
         else document.title = 'DVM_SNIFF:' + next;
       } catch { document.title = 'DVM_SNIFF:' + next; }
     }
-  }, 180);
+  }, 250);
 
   const origFetch = window.fetch;
   window.fetch = function(...args) {
@@ -289,7 +335,7 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
     });
     document.querySelectorAll('source').forEach(s => { if (s.src) enqueue(s.src); });
   }
-  setInterval(scan, 1000);
+  setInterval(scan, 1200);
 })();
 "#;
 
@@ -305,7 +351,8 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
                     let url = v["u"].as_str().unwrap_or("").to_string();
                     let stream_type = v["k"].as_str().unwrap_or("Stream").to_string();
                     let referer = v["r"].as_str().unwrap_or("").to_string();
-                    let title = v["t"].as_str().unwrap_or("Stream Web").to_string();
+                    let raw_title = v["t"].as_str().unwrap_or("");
+                    let title = clean_stream_title(raw_title, &referer);
                     let page_thumb = v["img"].as_str().unwrap_or("").to_string();
                     if url.is_empty() { return; }
 
@@ -340,7 +387,8 @@ pub async fn start_web_sniffer(app: AppHandle, target_url: String) -> Result<(),
 #[tauri::command]
 pub fn stop_web_sniffer(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("sniffer-win") {
-        let _ = win.close();
+        let _ = win.eval("window.location.replace('about:blank');");
+        let _ = win.destroy();
         crate::push_log(&app, "INFO", "sniffer", "Web sniffer stopped", true);
     }
     Ok(())

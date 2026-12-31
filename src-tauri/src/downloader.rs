@@ -112,6 +112,7 @@ pub async fn start_media_download(
     format_id: String,
     output_dir: String,
     use_aria2c: bool,
+    custom_title: Option<String>,
     settings: DownloadSettings,
 ) -> Result<(), String> {
     let bin_dir = crate::tools::get_bin_dir(&app)?;
@@ -192,11 +193,21 @@ pub async fn start_media_download(
             format_id.clone()
         };
 
-        let tmpl = if settings.output_template.trim().is_empty() {
+        let clean_custom = custom_title
+            .unwrap_or_default()
+            .trim()
+            .replace('%', "_");
+
+        let has_valid_chars = clean_custom.chars().any(|c| c.is_alphanumeric());
+
+        let tmpl = if has_valid_chars {
+            format!("{}.%(ext)s", clean_custom)
+        } else if settings.output_template.trim().is_empty() {
             "%(title)s.%(ext)s".to_string()
         } else {
             settings.output_template.trim().to_string()
         };
+
         let output_template = PathBuf::from(&output_dir)
             .join(tmpl)
             .to_string_lossy()
@@ -413,7 +424,6 @@ pub async fn start_media_download(
                 args.extend(parse_custom_args(trimmed));
             }
         }
-
         args.push(url.clone());
 
         crate::push_log(&app, "INFO", "yt-dlp", &format!("$ yt-dlp {}", args.join(" ")), true);
@@ -640,6 +650,7 @@ pub async fn start_media_download(
 
     Ok(())
 }
+
 
 
 fn parse_line(
