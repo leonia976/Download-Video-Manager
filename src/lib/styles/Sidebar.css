@@ -1,0 +1,154 @@
+.sidebar {
+  position: relative;
+  z-index: 10;
+  width: 50px;
+  border-right: 1px solid var(--border-main);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  background: var(--bg-sidebar);
+  flex-shrink: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nav-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.nav-btn:hover {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.nav-btn.active {
+  background: transparent;
+  color: var(--accent);
+}
+
+.tooltip {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-main);
+  color: var(--text-primary);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 12px 18px;
+  border-radius: 6px;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 100;
+}
+
+.nav-btn:hover .tooltip {
+  visibility: visible;
+  opacity: 1;
+}
+
+.nav-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  pointer-events: none;
+}
+
+/* Download attivi: Verde Lime + bagliore lime */
+/* Download attivi: Verde Lime + bagliore lime lampeggiante */
+.nav-badge.active-dl {
+  background: #65a30d;
+  border: 1px solid #a3e635;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(163, 230, 53, 0.75);
+  animation: pulseBadgeLime 1.3s ease-in-out infinite;
+}
+
+@keyframes pulseBadgeLime {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 6px rgba(163, 230, 53, 0.6);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.14);
+    box-shadow: 0 0 14px rgba(163, 230, 53, 1);
+    filter: brightness(1.18);
+  }
+}
+
+/* Light Mode: mantiene la pulsazione anche su sfondo bianco */
+:global(:root[data-theme='light']) .nav-badge.active-dl {
+  background: #65a30d;
+  border: none;
+  color: #ffffff;
+  animation: pulseBadgeLimeLight 1.3s ease-in-out infinite;
+}
+
+@keyframes pulseBadgeLimeLight {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+  }
+  50% {
+    transform: scale(1.14);
+    box-shadow: 0 0 12px rgba(101, 163, 13, 0.85);
+  }
+}
+
+
+/* Cronologia: Azzurro + bagliore azzurro */
+.nav-badge.hist-dl {
+  background: #026ab0;
+  border: 1px solid #38bdf8;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+}
+
+/* Light Mode: colori distinti e ombra scura leggera */
+:global(:root[data-theme='light']) .nav-badge.active-dl {
+  background: #65a30d;
+  border: none;
+  color: #ffffff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+
+:global(:root[data-theme='light']) .nav-badge.hist-dl {
+  background: var(--accent);
+  border: none;
+  color: #ffffff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+}

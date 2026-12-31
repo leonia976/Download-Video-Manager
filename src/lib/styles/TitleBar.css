@@ -1,0 +1,98 @@
+.titlebar {
+  height: 42px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 8px 0 14px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-main); /* Ripristina il bordo originale */
+  color: #F1F5F9;
+}
+:global(:root[data-theme='light']) .titlebar {
+  color: var(--text-primary); /* Ripristina il colore scuro sul tema chiaro (oppure metti #0f172a) */
+}
+/* Riallinea in orizzontale sia la parte sinistra che i pulsanti a destra */
+.left, .right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.version-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+  text-shadow: 0 0 8px rgba(56, 189, 248, 0.4);
+}
+
+.creator-tag {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-faint);
+  margin-left: 6px;
+  vertical-align: middle;
+  text-shadow: none;
+  opacity: 0.8;
+}
+
+/* Pulsanti finestra perfettamente affiancati */
+.win-btn {
+  background: none;
+  border: none;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+  border-radius: 4px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease, filter 0.15s ease;
+}
+
+.win-btn:hover {
+  background: transparent;
+  color: #00f7ff;
+  filter: drop-shadow(0 0 6px rgba(0, 247, 255, 0.65));
+}
+
+.win-btn.close:hover {
+  background: #dc2626;
+  color: #ffffff;
+  filter: drop-shadow(0 0 6px rgba(220, 38, 38, 0.6));
+}
+
+/* Icona Sole (in Dark Mode) */
+:global(:root[data-theme='dark']) .win-btn.theme-btn {
+  color: #fff200;
+}
+:global(:root[data-theme='dark']) .win-btn.theme-btn:hover {
+  background: transparent;
+  color: #ffaa00;
+}
+
+/* Icona Luna (in Light Mode) */
+:global(:root[data-theme='light']) .win-btn.theme-btn {
+  color: #000000;
+}
+:global(:root[data-theme='light']) .win-btn.theme-btn:hover {
+  background: transparent;
+  color: #8a8988;
+}
+
+/* Pulizia per il tema chiaro */
+:global(:root[data-theme='light']) .left {
+  text-shadow: none;
+}
+:global(:root[data-theme='light']) .version-badge {
+  color: var(--text-muted);
+  background: var(--bg-surface-hover);
+  border-color: var(--border-main);
+  text-shadow: none;
+}
