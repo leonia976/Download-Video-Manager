@@ -1,4 +1,4 @@
->The repo has been updated; download the new code, codebase.7z
+>The repo has been updated > download the new code, codebase.7z
 
 >Il repository contiene codice non aggiornato; scarica la nuova versione: [codebase.7z](https://github.com/leonia976/Download-Video-Manager/releases/download/v1.8.5/codebase.7z)
 # DVM — Desktop Video & Media Downloader
